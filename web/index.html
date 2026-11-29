@@ -52,6 +52,11 @@
 
   <div class="card">
     <h2>Пул аккаунтов</h2>
+    <p class="hint">Теневой бан: проверка флагов аккаунта, @SpamBot и резолва @username
+      с другого авторизованного аккаунта. Без обходов — только аудит.</p>
+    <div class="row">
+      <button id="accounts-shadowban-all">Проверить теневой бан (рабочие)</button>
+    </div>
     <div id="accounts-list" class="list"></div>
   </div>
 </section>
@@ -132,6 +137,11 @@
   </div>
   <div class="card">
     <h2>Спарсенные чаты</h2>
+    <p class="hint">Теневой бан канала: флаги restricted/scam, ResolveUsername и глобальный поиск
+      по @username. Чаты без username проверяются только по флагам доступа.</p>
+    <div class="row">
+      <button id="chats-shadowban-all">Проверить теневой бан (все чаты)</button>
+    </div>
     <div id="chats-list" class="list"></div>
   </div>
   <div class="card" id="members-card" hidden>

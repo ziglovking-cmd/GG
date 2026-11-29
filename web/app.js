@@ -243,6 +243,7 @@ function accountCard(a) {
       <span class="badge">${esc(a.pool_role || "inviter")}</span>
       <span class="badge ${a.warmup_done ? "ok" : "warn"}">${a.warmup_done ? "warmup ✓" : "warmup ✗"}</span>
       ${a.spambot_status ? `<span class="badge ${a.spambot_status === "clean" ? "ok" : "warn"}">SpamBot: ${esc(a.spambot_status)}</span>` : ""}
+      ${shadowbanBadge(a.shadowban_status, "shadow")}
       <span class="badge ${serviceClass} account-service-status">${serviceLabel}</span>
     </div>
     <div class="item-meta">
@@ -260,6 +261,8 @@ function accountCard(a) {
         ? `<br><span style="color:var(--warn)">${esc(a.geo_warning)}</span>` : ""}
       ${a.spambot_detail
         ? `<br><span class="hint-inline">SpamBot: ${esc(a.spambot_detail)}</span>` : ""}
+      ${a.shadowban_detail
+        ? `<br><span class="hint-inline">Теневой бан: ${esc(a.shadowban_detail)}</span>` : ""}
       ${a.last_error ? `<br><span style="color:var(--err)">${esc(a.last_error)}</span>` : ""}
       ${a.invite_restriction_reason
         ? `<br><span style="color:var(--err)">${esc(a.invite_restriction_reason)}</span>` : ""}
@@ -269,6 +272,7 @@ function accountCard(a) {
       <button onclick="checkAccount(${a.id}, this)">Проверить</button>
       <button onclick="testProxy(${a.id}, this)">Проверить прокси</button>
       <button onclick="checkSpambot(${a.id}, this)">@SpamBot</button>
+      <button onclick="checkShadowban(${a.id}, this)">Теневой бан</button>
       ${a.warmup_done
         ? `<button onclick="markWarmup(${a.id}, false)">Снять warmup</button>`
         : `<button class="primary" onclick="markWarmup(${a.id}, true)">Отметить warmup</button>`}
@@ -355,6 +359,50 @@ window.checkSpambot = async (id, btn) => {
     if (btn) { btn.disabled = false; btn.textContent = original; }
   }
 };
+
+function shadowbanBadge(status, prefix) {
+  if (!status) return "";
+  const bad = ["shadowban", "restricted", "limited", "banned", "private"].includes(status);
+  const ok = status === "clean";
+  const cls = ok ? "ok" : (bad ? "err" : "warn");
+  return `<span class="badge ${cls}">${prefix}: ${esc(status)}</span>`;
+}
+
+window.checkShadowban = async (id, btn) => {
+  const original = btn?.textContent;
+  if (btn) { btn.disabled = true; btn.textContent = "Теневой…"; }
+  try {
+    const r = await api(`/accounts/${id}/shadowban`, { method: "POST" });
+    const bad = ["shadowban", "restricted", "limited", "banned"].includes(r.status);
+    toast(`Теневой бан: ${r.status} — ${r.detail || ""}`, bad);
+    loadAccounts(true);
+  } catch (e) { toast(e.message, true); }
+  finally {
+    if (btn) { btn.disabled = false; btn.textContent = original; }
+  }
+};
+
+const accountsShadowbanAllBtn = $("accounts-shadowban-all");
+if (accountsShadowbanAllBtn) {
+  accountsShadowbanAllBtn.onclick = async () => {
+    const btn = accountsShadowbanAllBtn;
+    const original = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = "Проверка…";
+    try {
+      const r = await api("/accounts/shadowban-check", { method: "POST" });
+      toast(
+        `Аккаунты: clean ${r.clean || 0}, shadowban ${r.shadowban || 0}, limited ${r.limited || 0}, restricted ${r.restricted || 0}`,
+        (r.shadowban || 0) + (r.limited || 0) + (r.restricted || 0) > 0
+      );
+      loadAccounts(true);
+    } catch (e) { toast(e.message, true); }
+    finally {
+      btn.disabled = false;
+      btn.textContent = original;
+    }
+  };
+}
 
 window.sendCode = async (id) => {
   try { await api(`/accounts/${id}/code`, { method: "POST" }); toast("Код отправлен"); }
@@ -640,15 +688,55 @@ async function loadChats() {
       <span class="item-title">${esc(c.title || c.id)}</span>
       <span class="badge">${c.kind}</span>
       <span class="badge ok">${c.parsed} в базе</span>
+      ${shadowbanBadge(c.shadowban_status, "shadow")}
     </div>
     <div class="item-meta">id ${c.id}${c.username ? " · @" + esc(c.username) : ""}
-      ${c.last_parsed_at ? " · обновлено " + new Date(c.last_parsed_at * 1000).toLocaleString("ru-RU") : ""}</div>
+      ${c.last_parsed_at ? " · обновлено " + new Date(c.last_parsed_at * 1000).toLocaleString("ru-RU") : ""}
+      ${c.shadowban_detail ? `<br><span class="hint-inline">Теневой бан: ${esc(c.shadowban_detail)}</span>` : ""}
+    </div>
     <div class="row">
       <button onclick="openMembers(${c.id})">Показать</button>
+      <button onclick="checkChatShadowban(${c.id}, this)">Теневой бан</button>
       <button onclick="location.href='/api/members/export?chat_id=${c.id}'">CSV</button>
       <button class="danger" onclick="dropChat(${c.id})">Удалить из базы</button>
     </div>
   </div>`).join("") : '<p class="hint">База пуста — начните с вкладки «Парсинг».</p>';
+}
+
+window.checkChatShadowban = async (id, btn) => {
+  const original = btn?.textContent;
+  if (btn) { btn.disabled = true; btn.textContent = "Теневой…"; }
+  try {
+    const r = await api(`/chats/${id}/shadowban`, { method: "POST" });
+    const bad = ["shadowban", "restricted", "private"].includes(r.status);
+    toast(`Чат shadow: ${r.status} — ${r.detail || ""}`, bad);
+    loadChats();
+  } catch (e) { toast(e.message, true); }
+  finally {
+    if (btn) { btn.disabled = false; btn.textContent = original; }
+  }
+};
+
+const chatsShadowbanAllBtn = $("chats-shadowban-all");
+if (chatsShadowbanAllBtn) {
+  chatsShadowbanAllBtn.onclick = async () => {
+    const btn = chatsShadowbanAllBtn;
+    const original = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = "Проверка…";
+    try {
+      const r = await api("/chats/shadowban-check", { method: "POST" });
+      toast(
+        `Чаты: clean ${r.clean || 0}, shadowban ${r.shadowban || 0}, restricted ${r.restricted || 0}`,
+        (r.shadowban || 0) + (r.restricted || 0) > 0
+      );
+      loadChats();
+    } catch (e) { toast(e.message, true); }
+    finally {
+      btn.disabled = false;
+      btn.textContent = original;
+    }
+  };
 }
 
 window.dropChat = async (id) => {

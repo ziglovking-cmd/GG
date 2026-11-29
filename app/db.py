@@ -245,10 +245,27 @@ def connect() -> sqlite3.Connection:
                 ("spambot_status", "TEXT"),
                 ("spambot_detail", "TEXT"),
                 ("spambot_checked_at", "INTEGER"),
+                ("shadowban_status", "TEXT"),
+                ("shadowban_detail", "TEXT"),
+                ("shadowban_checked_at", "INTEGER"),
+                ("shadowban_signals", "TEXT"),
             ):
                 if name not in columns:
                     _conn.execute(
                         "ALTER TABLE accounts ADD COLUMN %s %s" % (name, definition)
+                    )
+            chat_columns = {
+                row["name"] for row in _conn.execute("PRAGMA table_info(chats)")
+            }
+            for name, definition in (
+                ("shadowban_status", "TEXT"),
+                ("shadowban_detail", "TEXT"),
+                ("shadowban_checked_at", "INTEGER"),
+                ("shadowban_signals", "TEXT"),
+            ):
+                if name not in chat_columns:
+                    _conn.execute(
+                        "ALTER TABLE chats ADD COLUMN %s %s" % (name, definition)
                     )
             # PEER_FLOOD нельзя считать обычной временной паузой: окончание
             # cooldown не доказывает, что Telegram снял ограничение. Отдельный

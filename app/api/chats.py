@@ -5,12 +5,12 @@ import csv
 import hashlib
 import io
 import time
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 
-from app import db, parsing
+from app import accounts, db, parsing, shadowban
 from app.api.schemas import CsvImportIn, ParseAllIn, ParseIn
 
 
@@ -214,3 +214,24 @@ def delete_chat(chat_id: int):
     db.ex("DELETE FROM members WHERE chat_id=?", (chat_id,))
     db.ex("DELETE FROM chats WHERE id=?", (chat_id,))
     return {"ok": True}
+
+
+@router.post("/api/chats/{chat_id}/shadowban")
+async def chat_check_shadowban(chat_id: int, account_id: Optional[int] = None):
+    try:
+        return await shadowban.check_chat_shadowban(chat_id, account_id=account_id)
+    except accounts.AuthError as error:
+        raise HTTPException(400, str(error))
+    except Exception as error:
+        raise HTTPException(400, str(error))
+
+
+@router.post("/api/chats/shadowban-check")
+async def chats_shadowban_check_all(account_id: Optional[int] = None):
+    """Проверка теневого бана всех чатов/каналов из базы."""
+    try:
+        return await shadowban.check_all_chats_shadowban(account_id=account_id)
+    except accounts.AuthError as error:
+        raise HTTPException(400, str(error))
+    except Exception as error:
+        raise HTTPException(400, str(error))

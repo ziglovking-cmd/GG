@@ -4,7 +4,7 @@ import time
 
 from fastapi import APIRouter, HTTPException
 
-from app import accounts, db, parsing
+from app import accounts, db, parsing, shadowban
 from app.api.schemas import AccountIn, AccountPatch, CodeIn, PasswordIn, WarmupIn
 from app.mvp import geo_mismatch_warning
 
@@ -212,6 +212,27 @@ def account_mark_warmup(account_id: int, body: WarmupIn):
 async def account_check_spambot(account_id: int):
     try:
         return await accounts.check_spambot(account_id)
+    except accounts.AuthError as error:
+        raise HTTPException(400, str(error))
+    except Exception as error:
+        raise HTTPException(400, str(error))
+
+
+@router.post("/api/accounts/{account_id}/shadowban")
+async def account_check_shadowban(account_id: int):
+    try:
+        return await shadowban.check_account_shadowban(account_id)
+    except accounts.AuthError as error:
+        raise HTTPException(400, str(error))
+    except Exception as error:
+        raise HTTPException(400, str(error))
+
+
+@router.post("/api/accounts/shadowban-check")
+async def accounts_shadowban_check_working():
+    """Проверка теневого бана всех рабочих инвайтеров (authorized + can_invite)."""
+    try:
+        return await shadowban.check_working_accounts_shadowban()
     except accounts.AuthError as error:
         raise HTTPException(400, str(error))
     except Exception as error:

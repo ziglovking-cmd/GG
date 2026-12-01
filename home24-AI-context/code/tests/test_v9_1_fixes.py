@@ -79,6 +79,9 @@ def test_1_kids_count_as_guests() -> None:
     assert parse_guests("на выходные нас двое и ребёнок") == "3"
     assert parse_guests("двое взрослых и ребёнок") == "3"
     assert parse_guests("нас двое") == "2"  # exact, not 1-2
+    assert parse_guests("2 нас будет") == "2"
+    assert parse_guests("2 нас будет и собака") == "2"
+    assert parse_guests("3 нас") == "3"
     assert parse_guests("1-2 человека") == "1-2"
     # даты «на 12-14» не должны становиться числом гостей
     assert parse_guests("Ищу квартиру на 12-14 марта, 2 гостя, центр") == "2"

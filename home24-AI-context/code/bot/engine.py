@@ -841,6 +841,14 @@ def parse_guests(text: str) -> str | None:
     if m:
         n = int(m.group(1))
         return str(n + kids) if kids else str(n)
+    # «2 нас будет», «2 нас», «3 нас будет и собака» — число перед «нас»
+    m = re.search(
+        r"(?<![./\d])(\d{1,2})\s+нас(?:\s+буд(?:ет|ем))?\b",
+        t,
+    )
+    if m and 1 <= int(m.group(1)) <= 20:
+        n = int(m.group(1))
+        return str(n + kids) if kids else str(n)
     # «нас будет 3», «будет 3 человека» (но не «будет 3 декабря» / «3.12»)
     m = re.search(r"(?:\bнас\s+)?\bбуд(?:ет|ем)\s+(\d{1,2})\b(?![./]\d)(?!\s*(?:-?го|числ|ноч|сут|дн|недел))", t)
     if m and 1 <= int(m.group(1)) <= 20 and not _month_genitive_in(t[m.end():m.end() + 14]):

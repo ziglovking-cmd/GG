@@ -1721,6 +1721,52 @@ def _guest_phrase(guests: str, raw: str = "") -> str:
     return f"{guests} гостей"
 
 
+def _guests_pet_reply(
+    sess: dict[str, Any],
+    raw: str,
+) -> tuple[list[str], list[tuple[str, str]] | None, dict[str, Any], bool] | None:
+    """«2 нас будет и собака» — принять оба слота, не переспрашивать число гостей."""
+    pet = _pet_bits(raw)
+    said_guests = parse_guests(raw)
+    if not pet or not said_guests:
+        return None
+    if _mentions_known_apartment(raw, sess):
+        return None
+    # даты в этой же фразе — пусть сработает _bundle_reply / pet-dates
+    said_dates = parse_dates(raw)
+    if said_dates and said_dates != "ещё не определились":
+        return None
+    heard = _overlay_heard(sess, raw)
+    district = str(heard.get("district") or "")
+    phrase = _guest_phrase(said_guests, raw)
+    line = f"{phrase.capitalize()}, с {pet[0]} — поняла."
+    buttons = None
+    if not district:
+        line += " Какой район удобнее — центр, ближе к центру, зелёный, спальный или Подмосковье?"
+        step = "await_district"
+    elif not _dates_ready(str(heard.get("dates") or "")):
+        line += " Подскажите, пожалуйста, на какие даты планируете поездку?"
+        step = "await_dates"
+        buttons = BUTTONS.get("dates")
+    elif not (sess.get("returning") or sess.get("returning_guest")):
+        line += " Вы у нас уже были или впервые?"
+        step = "await_returning"
+        buttons = BUTTONS.get("returning")
+    else:
+        step = str(sess.get("step") or "await_returning")
+    state = _craft_state(
+        heard,
+        step=step,
+        path="smart:rule/guests-pet",
+        ctx_extra={"pets": pet[1]},
+        district=district or None,
+    )
+    state["guests"] = said_guests
+    if heard.get("dates"):
+        state["dates"] = heard["dates"]
+    return [line], buttons, state, False
+
+
 def _bundle_reply(
     sess: dict[str, Any],
     raw: str,
@@ -3093,6 +3139,10 @@ def _craft_early_raw(
             False,
         )
 
+    guests_pet = _guests_pet_reply(sess, raw)
+    if guests_pet:
+        return guests_pet
+
     holiday = parse_dates(raw)
     if holiday and re.search(r"(?i)собак|кошк|питом", raw):
         if re.search(r"(?i)собак", raw):
@@ -3152,8 +3202,11 @@ def _craft_early_raw(
     else:
         hits = [fact for rx, fact in _NAIVE_FACTS if rx.search(raw)]
     # если в той же фразе гости/район (+даты уже есть) — не обрывать на «парковка», идём к слотам/карточкам
+    # гости+питомец тоже: не клеить FAQ «сколько вас» поверх уже сказанного числа
     _filling = bool(parse_guests(raw) or parse_district(raw)) and (
-        _dates_ready(str(sess.get("dates") or "")) or bool(parse_dates(raw))
+        _dates_ready(str(sess.get("dates") or ""))
+        or bool(parse_dates(raw))
+        or bool(_pet_bits(raw))
     )
     if _filling:
         hits = []
@@ -3220,26 +3273,38 @@ def _craft_early_raw(
     said_guests = parse_guests(raw)
     said_district = parse_district(raw)
     said_dates = parse_dates(raw)
+    said_pet = _pet_bits(raw)
     bare_day = re.fullmatch(r"на (\d{1,2})", said_dates or "")
     if bare_day and said_guests and bare_day.group(1) == str(said_guests).strip():
         said_dates = None  # «человек 6» — гости, не дата
-    if (said_guests or said_district) and not _pet_bits(raw) and (
+    if (said_guests or said_district or said_pet) and (
         not said_dates or said_dates == "ещё не определились"
     ):
+        # питомец без числа гостей — не перехватывать: пусть FAQ/naive ответит про животных
+        if said_pet and not said_guests and not said_district and not str(sess.get("guests") or "").strip():
+            return None
         heard = _overlay_heard(sess, raw)
         bits = []
         if said_guests:
             bits.append(_guest_phrase(said_guests, raw).capitalize())
+        if said_pet and said_guests:
+            bits.append(f"с {said_pet[0]}")
         if said_district:
             bits.append(said_district)
-        line = ", ".join(bits) + "."
+        line = (", ".join(bits) + " — поняла." if said_pet and said_guests else (", ".join(bits) + "." if bits else ""))
+        if said_pet and not said_guests:
+            line = (line + " " if line else "") + (
+                f"С {said_pet[0]} можно, но зависит от квартиры — отмечу в списке свободных."
+            )
         side = _side_fact(raw)
-        if side:
-            line = f"{side} {line}"
+        if side and side.lower()[:24] not in line.lower():
+            line = f"{side} {line}".strip()
+        if not line:
+            line = "Хорошо."
         if not heard.get("district"):
             line += " Какой район удобнее — центр, ближе к центру, зелёный, спальный или Подмосковье?"
             step = "await_district"
-        elif not heard.get("dates"):
+        elif not _dates_ready(str(heard.get("dates") or "")):
             line += " На какие даты смотрите?"
             step = "await_dates"
         elif not heard.get("guests"):
@@ -3297,7 +3362,12 @@ def _craft_early_raw(
         return (
             [line],
             BUTTONS.get({"await_dates": "dates", "await_guests": "guests", "await_district": "district"}.get(step) or ""),
-            _craft_state(heard, step=step, path="smart:rule/heard"),
+            _craft_state(
+                heard,
+                step=step,
+                path="smart:rule/heard",
+                ctx_extra={"pets": said_pet[1]} if said_pet else None,
+            ),
             False,
         )
     return None

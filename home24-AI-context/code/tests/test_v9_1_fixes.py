@@ -19,6 +19,7 @@ from bot.config import get_settings
 from bot.engine import Engine, parse_guests
 from bot import smart as smart_mod
 from bot.smart import (
+    _craft_early,
     _pets_answer,
     _slot_summary_line,
     log_smart_startup,
@@ -340,6 +341,28 @@ def test_crib_faq_no_echo() -> None:
     asyncio.run(_sc_crib())
 
 
+def test_guests_pet_no_reask() -> None:
+    """«2 нас будет и собака» — guests=2, pets, без повторного «сколько вас»."""
+    sess = {
+        "step": "await_guests",
+        "dates": "на 24",
+        "guests": "",
+        "district": "",
+        "context": {},
+    }
+    hist = [{"role": "bot", "text": "Сколько вас будет?"}]
+    out = _craft_early(sess, "2 нас будет и собака", hist)
+    assert out is not None
+    msgs, _btns, state, _esc = out
+    blob = " ".join(msgs).lower()
+    assert state.get("guests") == "2"
+    assert (state.get("context") or {}).get("pets") == "собака"
+    assert state.get("step") == "await_district"
+    assert (state.get("context") or {}).get("reply_path") == "smart:rule/guests-pet"
+    assert "сколько" not in blob
+    assert "собак" in blob or "питом" in blob
+
+
 def test_8_smart_bot_default_on_and_logs() -> None:
     os.environ.pop("HOME24_FORCE_SCRIPT", None)
     smart_mod.set_understand_hook(None)
@@ -354,6 +377,7 @@ def test_8_smart_bot_default_on_and_logs() -> None:
 
 def test_all_v9_1() -> None:
     test_1_kids_count_as_guests()
+    test_guests_pet_no_reask()
     test_1_kids_smart_slots()
     test_2_correction_confirm_and_repick()
     test_3_pets_answer_not_generic_note()

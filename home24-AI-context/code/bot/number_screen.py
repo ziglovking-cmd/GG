@@ -13,9 +13,8 @@ from xml.etree import ElementTree
 from zoneinfo import ZoneInfo
 
 from bot.outreach_jobs import parse_outreach_lines
+from bot.outreach_skip import is_outreach_forbidden
 
-_SKIP = {"@bdoxa"}
-_OWN_PHONES = {"[REDACTED]"}
 _NS = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
 
 
@@ -29,13 +28,7 @@ def is_number_file(name: str) -> bool:
 
 
 def _skip_key(phone: str) -> bool:
-    [REDACTED] or "").strip().lower()
-    if key in _SKIP or key in {p.lower() for p in _OWN_PHONES}:
-        return True
-    digits = re.sub(r"\D", "", key)
-    if digits in {"[REDACTED]", "[REDACTED]"}:
-        return True
-    return False
+    return bool(is_outreach_forbidden(phone=phone))
 
 
 def pairs_from_text(text: str) -> tuple[list[dict[str, str]], int]:

@@ -2308,14 +2308,22 @@ async def _run_outreach(
                 entity = await send_client.get_entity(int(uid))
                 chat_id = str(entity.id)
 
-            if phone.lower() in ("@bdoxa",) or int(entity.id) == int(
-                (await send_client.get_me()).id
-            ):
+            from bot.outreach_skip import is_outreach_forbidden
+
+            me_id = int((await send_client.get_me()).id)
+            forbid = is_outreach_forbidden(
+                phone=phone,
+                chat_id=chat_id,
+                telegram_user_id=str(getattr(entity, "id", "") or ""),
+                username=str(getattr(entity, "username", "") or ""),
+            )
+            if forbid or int(entity.id) == me_id:
+                reason = forbid or "свой аккаунт бота"
                 store.update_contact(
-                    phone, status="skipped", last_error="admin — не шлём скрипт"
+                    phone, status="skipped", last_error=reason[:200]
                 )
                 skip += 1
-                await notify(f"Пропуск {phone}: управляющий акк")
+                await notify(f"Пропуск {phone}: {reason}")
                 continue
             # глобальный стоп
             if store.is_stopped_chat(chat_id) or store.is_globally_stopped(

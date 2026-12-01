@@ -1858,8 +1858,11 @@ async def handle_outreach_compose(request: web.Request) -> web.Response:
     skipped: list[dict[str, str]] = []
     for item in parsed:
         phone = item["phone"]
-        if phone.lower() == "@bdoxa":
-            skipped.append({"phone": phone, "status": "свой аккаунт"})
+        from bot.outreach_skip import is_outreach_forbidden
+
+        forbid = is_outreach_forbidden(phone=phone)
+        if forbid:
+            skipped.append({"phone": phone, "status": forbid})
             continue
         before = store.contact_by_phone(phone)
         store.add_contact(phone, item.get("name") or "", manager_id=mid)

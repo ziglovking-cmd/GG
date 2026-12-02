@@ -128,6 +128,7 @@ _REFUSE_RE = re.compile(
     r"уже\s+не\s+надо|не\s+надо|не\s+нужно|не\s+интересно|не\s+сейчас|"
     r"потом|отмен|отказ|забей|хватит|не\s+буду|не\s+хочу|"
     r"нет[,]?\s*спасибо|не\s+надо[,]?\s*спасибо|пока\s+не\s*надо|"
+    r"пока\s+не\s*актуаль|уже\s+не\s*актуаль|не\s+актуаль|"
     r"ничего\s+не\s+надо|передумал"
     r")"
 )
@@ -167,6 +168,56 @@ def is_refusal(text: str) -> bool:
     if re.search(r"отмен\w*\s+(мою\s+|нашу\s+)?(брон|заказ|заезд|проживан)|перенес\w*|перенос", t):
         return False
     return bool(_REFUSE_RE.search(t))
+
+
+# «пока думаем / посоветуюсь / позже напишу» — пауза, не район и не календарь
+_DEFER_RE = re.compile(
+    r"(?i)^\s*(?:(?:спасибо|благодар\w*|хорошо|ок|окей)[,!\s]+)*"
+    r"(?:я\s+)?"
+    r"(?:"
+    r"пока\s+думаем|пока\s+думаю|"
+    r"по\s*думаю|по\s*думаем|прдумаем|подум\w*|прдум\w*|думаем|"
+    r"надо\s+подумать|нужно\s+подумать|"
+    r"посоветуюсь(?:\s+с\s+\w+)?|"
+    r"обсудим(?:\s+с\s+\w+)?|"
+    r"позже\s+напиш\w*|напишу\s+(?:позже|потом)|дам\s+знать|"
+    r"как\s+решим\s*[-—,]?\s*напиш\w*"
+    r")"
+    r"(?:\s+и\s+напиш\w*)?"
+    r"[\s!.)…🙂]*$"
+)
+
+
+def is_deferral(text: str) -> bool:
+    """Гость откладывает выбор. Не путать с отказом и не брать как район."""
+    t = (text or "").strip()
+    if not t:
+        return False
+    if is_stop_request(t):
+        return False
+    # «спасибо, не надо» / «пока не актуально» — отказ, не пауза
+    if is_refusal(t) and not re.search(r"(?i)дума|посовет|обсуд|напиш|дам\s+знать", t):
+        return False
+    if is_refusal(t) and re.search(r"(?i)не\s+надо|не\s+нужно|не\s+актуаль|не\s+интерес", t):
+        return False
+    return bool(_DEFER_RE.match(t))
+
+
+def deferral_line(text: str, *, has_offers: bool = False) -> str:
+    """Тёплая пауза без вопроса воронки."""
+    t = (text or "").lower()
+    if re.search(r"посовет", t):
+        verb = "посоветуйтесь"
+    elif re.search(r"обсуд", t):
+        verb = "обсудите"
+    else:
+        verb = "подумайте"
+    if has_offers:
+        return (
+            f"Хорошо, {verb}! Если появятся вопросы или захотите забронировать — "
+            f"пишите, я на связи 🙂"
+        )
+    return f"Хорошо, {verb} — как будете готовы, напишите, подберу варианты)"
 
 
 def parse_budget(text: str) -> str | None:
@@ -1388,12 +1439,21 @@ class Engine:
                 False,
             )
 
-        # «подумаем / прдумаем» — не кидать список районов
-        if not btn and P.is_later_think(text) and not parse_dates(text) and not parse_guests(text) and not parse_district(text):
+        # «подумаем / пока думаем» — пауза, не район и не воронка
+        if (
+            not btn
+            and (is_deferral(text) or P.is_later_think(text))
+            and not parse_dates(text)
+            and not parse_guests(text)
+            and not parse_district(text)
+        ):
+            offers = (sess.get("context") or {}).get("offers") or []
+            line = deferral_line(text, has_offers=bool(offers))
+            ctx = {**(sess.get("context") or {}), "funnel_paused": True}
             return (
-                [P.LATER_LINE],
+                [line],
                 None,
-                _ctx_upd(sess, {"step": "done"}),
+                _ctx_upd(sess, {"step": step if step not in ("greeting",) else "done", "context": ctx}),
                 False,
             )
 

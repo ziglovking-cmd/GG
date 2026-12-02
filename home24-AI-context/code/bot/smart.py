@@ -1709,6 +1709,8 @@ def _pet_bits(raw: str) -> tuple[str, str] | None:
         return "кошкой", "кошка"
     if re.search(r"(?i)питом", raw):
         return "питомцем", "питомец"
+    if re.search(r"(?i)животн", raw):
+        return "животными", "животные"
     return None
 
 
@@ -2600,6 +2602,24 @@ def _craft_early_raw(
 
     dates_hint = parse_dates(raw)
     from bot.phrases import LATER_LINE, is_later_think
+    from bot.engine import deferral_line, is_deferral
+
+    # «пока думаем» — пауза на любом шаге (и после карточек), никогда не район/календарь
+    if is_deferral(raw) and not parse_guests(raw) and not parse_district(raw) and dates_hint in (
+        None,
+        "ещё не определились",
+    ):
+        offers = (sess.get("context") or {}).get("offers") or []
+        has_offers = bool(offers)
+        line = deferral_line(raw, has_offers=has_offers)
+        state = _craft_state(
+            sess,
+            step=str(sess.get("step") or "await_returning"),
+            path="smart:rule/deferral",
+            ctx_extra={"funnel_paused": True},
+        )
+        # не затирать уже известные слоты и не ставить «Пока думаем» районом
+        return [line], None, state, False
 
     if (
         (
@@ -2617,7 +2637,12 @@ def _craft_early_raw(
         return (
             [LATER_LINE],
             None,
-            _craft_state(sess, step="done", path="smart:rule/life/later"),
+            _craft_state(
+                sess,
+                step=str(sess.get("step") or "done"),
+                path="smart:rule/life/later",
+                ctx_extra={"funnel_paused": True},
+            ),
             False,
         )
 
@@ -3009,6 +3034,8 @@ def _craft_early_raw(
         and sess.get("guests")
         and not parse_returning(raw)
         and not parse_guests(raw)
+        and not is_deferral(raw)
+        and not is_later_think(raw)
         and parse_district(raw)
         not in (
             "центр",
@@ -3285,15 +3312,21 @@ def _craft_early_raw(
             return None
         heard = _overlay_heard(sess, raw)
         bits = []
-        if said_guests:
-            bits.append(_guest_phrase(said_guests, raw).capitalize())
-        if said_pet and said_guests:
-            bits.append(f"с {said_pet[0]}")
         if said_district:
-            bits.append(said_district)
-        line = (", ".join(bits) + " — поняла." if said_pet and said_guests else (", ".join(bits) + "." if bits else ""))
-        if said_pet and not said_guests:
-            line = (line + " " if line else "") + (
+            bits.append(said_district[:1].upper() + said_district[1:] if said_district else "")
+        if said_guests:
+            bits.append(_guest_phrase(said_guests, raw))
+        if said_pet:
+            bits.append(f"с {said_pet[0]}")
+        if bits:
+            head = ", ".join(b for b in bits if b)
+            line = f"{head} — поняла."
+            if said_pet and not (sess.get("context") or {}).get("offers"):
+                line += " С питомцами можно не во всех — отмечу в карточке."
+        else:
+            line = ""
+        if said_pet and not bits:
+            line = (
                 f"С {said_pet[0]} можно, но зависит от квартиры — отмечу в списке свободных."
             )
         side = _side_fact(raw)
@@ -3308,11 +3341,16 @@ def _craft_early_raw(
             line += " На какие даты смотрите?"
             step = "await_dates"
         elif not heard.get("guests"):
-            # не оставляем голое «Центр.» — ведём к вместимости (и не копируем старый хвост 1:1)
-            if heard.get("dates"):
-                line = "Напишите, сколько вас будет — сверю свободные под вас."
+            # не оставляем голое «Центр.» — ведём к вместимости, не затирая ack
+            ask_g = (
+                "Напишите, сколько вас будет — сверю свободные под вас."
+                if heard.get("dates")
+                else "Сколько вас будет?"
+            )
+            if line and line not in ("Хорошо.",):
+                line = f"{line.rstrip()} {ask_g}"
             else:
-                line += " Сколько вас будет?"
+                line = ask_g
             step = "await_guests"
         else:
             # слоты заполнены — карточки (парковку/side не блокируем)

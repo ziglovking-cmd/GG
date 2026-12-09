@@ -43,7 +43,7 @@ def test_looking_starts_with_district_list_no_buttons() -> None:
 
 
 def test_later_think_does_not_send_districts() -> None:
-    from bot.phrases import LATER_LINE, is_later_think
+    from bot.phrases import is_later_think
 
     assert is_later_think("прдумаем")
     assert is_later_think("подумаем")
@@ -54,9 +54,10 @@ def test_later_think_does_not_send_districts() -> None:
     )
     assert esc is False
     assert btns is None
-    assert msgs == [LATER_LINE]
-    assert "район" not in msgs[0].lower()
-    assert upd.get("step") == "done"
+    blob = "\n".join(msgs).lower()
+    assert msgs and "подума" in blob
+    assert "•" not in blob and "район" not in blob
+    assert (upd.get("context") or {}).get("funnel_paused") is True
 
 
 def test_district_then_dates_then_guests_then_calendar() -> None:

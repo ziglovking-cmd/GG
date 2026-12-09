@@ -820,7 +820,10 @@ def _default_reason(
 
 def _next_question(ask_next: str, slots: dict[str, Any]) -> str | None:
     ask = (ask_next or "").strip().lower()
-    if ask in ("none", "null", ""):
+    # явный none от модели / safety — без авто-дожима воронки
+    if ask in ("none", "null"):
+        return None
+    if ask == "":
         if not slots.get("dates"):
             ask = "dates"
         elif not slots.get("guests"):
@@ -2564,10 +2567,64 @@ def _craft_early_ai_safety(
             False,
         )
 
-    from bot.engine import deferral_line, is_deferral
-    from bot.phrases import LATER_LINE, is_later_think
+    from bot.engine import deferral_line, guest_wants_pause, is_deferral, is_refusal
+    from bot.phrases import LATER_LINE, SOFT_CLOSE_LEAD, is_later_think, pick
 
     dates_hint = parse_dates(raw)
+    step_now = str(sess.get("step") or "await_intent")
+    paused = bool((sess.get("context") or {}).get("funnel_paused")) or step_now == "done"
+
+    # уже закрыли / пауза — не открывать районы снова (кроме явного поиска)
+    if paused and guest_wants_pause(raw):
+        return (
+            [pick(SOFT_CLOSE_LEAD, dict(sess), "close")],
+            None,
+            _craft_state(
+                sess,
+                step="done",
+                path="smart:rule/pause-hold",
+                ctx_extra={"funnel_paused": True},
+            ),
+            False,
+        )
+
+    # отказ / «квартира не нужна» / пауза — до LLM (await_returning «нет»=впервые — ниже)
+    if (
+        guest_wants_pause(raw)
+        and not parse_guests(raw)
+        and not parse_district(raw)
+        and dates_hint in (None, "ещё не определились")
+        and not (
+            step_now == "await_returning"
+            and is_refusal(raw)
+            and re.match(r"(?i)^\s*(нет|не|неа)[.!\s]*$", raw)
+        )
+    ):
+        if is_deferral(raw) and not is_refusal(raw):
+            offers = (sess.get("context") or {}).get("offers") or []
+            line = deferral_line(raw, has_offers=bool(offers))
+            path = "smart:rule/deferral"
+            step_out = step_now if step_now not in ("greeting", "await_intent", "") else "await_returning"
+        elif is_later_think(raw) and not is_refusal(raw):
+            line = LATER_LINE
+            path = "smart:rule/life/later"
+            step_out = step_now if step_now not in ("",) else "done"
+        else:
+            line = pick(SOFT_CLOSE_LEAD, dict(sess), "close")
+            path = "smart:rule/soft-close"
+            step_out = "done"
+        return (
+            [line],
+            None,
+            _craft_state(
+                sess,
+                step=step_out,
+                path=path,
+                ctx_extra={"funnel_paused": True},
+            ),
+            False,
+        )
+
     if (
         is_deferral(raw)
         and not parse_guests(raw)
@@ -2615,6 +2672,22 @@ def _craft_early_ai_safety(
         return scripted
 
     # явные слоты / «есть свободные?» — детерминированная воронка, даже в AI-only
+    if paused and not re.search(
+        r"(?i)ищу|нужна\s+квартир|подбер|свободн|заезд|с\s+\d|на\s+\d",
+        raw,
+    ):
+        return (
+            [pick(SOFT_CLOSE_LEAD, dict(sess), "close")],
+            None,
+            _craft_state(
+                sess,
+                step="done",
+                path="smart:rule/pause-hold",
+                ctx_extra={"funnel_paused": True},
+            ),
+            False,
+        )
+
     funnel = _funnel_slot_reply(sess, raw, history)
     if funnel:
         return funnel
@@ -4128,8 +4201,40 @@ async def smart_reply(
         ask_next = ""
     elif ask_l_pre == "district" and slots.get("district"):
         ask_next = ""
-    attach = bool(data.get("attach_offers"))
-    offer_names = [str(x) for x in (data.get("offer_names") or []) if x]
+
+    # жёсткий стоп: отказ/пауза/закрытый диалог — LLM не открывает воронку и районы
+    from bot.engine import guest_wants_pause
+
+    pause_turn = guest_wants_pause(text) or bool(
+        (sess.get("context") or {}).get("funnel_paused")
+    ) or str(sess.get("step") or "") == "done"
+    if pause_turn and intent in ("chitchat", "stop", "faq", "looking", "browsing", ""):
+        ask_next = "none"
+        # выкинуть список районов / вопрос воронки из текста модели
+        cleaned: list[str] = []
+        for m in list(data.get("messages") or []):
+            s = str(m or "")
+            low = s.lower()
+            if "•" in s or "в таких районах" in low or "выберите район" in low:
+                continue
+            if re.search(
+                r"(?i)подскажите.{0,20}дат|сколько вас|какой район|свободные квартиры",
+                s,
+            ):
+                continue
+            cleaned.append(s)
+        data["messages"] = cleaned or None
+        if not cleaned:
+            from bot.phrases import SOFT_CLOSE_LEAD, pick as _pick
+
+            data["messages"] = [_pick(SOFT_CLOSE_LEAD, dict(sess), "close")]
+
+    attach = bool(data.get("attach_offers")) and not pause_turn
+    offer_names = (
+        []
+        if pause_turn
+        else [str(x) for x in (data.get("offer_names") or []) if x]
+    )
     reasons_raw = data.get("offer_reasons") if isinstance(data.get("offer_reasons"), dict) else {}
     reasons: dict[str, str] = {}
     for k, v in reasons_raw.items():
@@ -4465,6 +4570,10 @@ async def smart_reply(
     no_cards = not offered_objs and not prev_offers
     if (ask_next or "").strip().lower() == "pick" and no_cards:
         ask_next = "returning" if not slots.get("returning") else "stay"
+    if pause_turn:
+        ask_next = "none"
+        q_folded = True
+        keep_offers_no_resend = True
     q = None if q_folded or keep_offers_no_resend else _next_question(ask_next, slots)
     if q and no_cards:
         from bot.reply_guard import question_key as _qk
@@ -4478,7 +4587,7 @@ async def smart_reply(
                 q = None
     blob = " ".join(msgs).lower()
     ask_l = (ask_next or "").strip().lower()
-    already_next = q_folded or keep_offers_no_resend
+    already_next = q_folded or keep_offers_no_resend or pause_turn
     # не дублировать тот же вопрос, если lead уже спрашивает даты/гостей/…
     same_ask = bool(
         re.search(
@@ -4511,10 +4620,16 @@ async def smart_reply(
             msgs[-1] = msgs[-1].rstrip() + "\n\n" + q
         else:
             msgs.append(q)
-    elif not already_next and msgs and len(msgs) < 2 and not re.search(
-        r"\?|подскажите|были у|впервые|подключаю|напишите номер|какой ближе",
-        msgs[-1],
-        flags=re.I,
+    elif (
+        not already_next
+        and not pause_turn
+        and msgs
+        and len(msgs) < 2
+        and not re.search(
+            r"\?|подскажите|были у|впервые|подключаю|напишите номер|какой ближе",
+            msgs[-1],
+            flags=re.I,
+        )
     ):
         fallback_q = _next_question("", slots) or (
             "Подскажите, пожалуйста, чем ещё помочь по квартире?"
@@ -4567,7 +4682,25 @@ async def smart_reply(
         return msgs, None, updates, True
 
     step = _infer_step(slots, ask_next, offered=bool(offered_names), esc=False)
+    if pause_turn:
+        step = "done"
+        ask_next = "none"
     updates = _build_updates(sess, slots, offered_names, step=step, esc=False, via=via)
+    if pause_turn:
+        ctx_p = dict(updates.get("context") or {})
+        ctx_p["funnel_paused"] = True
+        ctx_p["reply_path"] = f"smart:{via}+pause-guard"
+        updates["context"] = ctx_p
+        updates["step"] = "done"
+        # вычистить • районы, если всё же просочились
+        msgs = [
+            m
+            for m in msgs
+            if m
+            and "•" not in m
+            and "в таких районах" not in m.lower()
+            and "выберите район" not in m.lower()
+        ] or msgs[:1]
     if tl_card_names:
         ctx = dict(updates.get("context") or {})
         ctx["tl_offers"] = list(tl_card_names)

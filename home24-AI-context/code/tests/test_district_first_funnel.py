@@ -15,15 +15,16 @@ def _eng() -> Engine:
     return Engine(get_settings())
 
 
-def test_district_choice_message_is_short() -> None:
+def test_district_choice_message_is_bullet_list() -> None:
     text = district_choice_message()
     low = text.lower().replace("ё", "е")
-    assert "центре" in low or "центр" in low
-    assert "спокойн" in low
-    assert "коммунарка" in low and "прокшино" in low and "очаково" in low
-    assert "одинцово" in low and "котельники" in low
-    assert "район или метро" in low
-    assert "•" not in text
+    assert "у нас есть квартиры в таких районах" in low
+    assert "• коммунарка" in low and "• прокшино" in low
+    assert "• одинцово" in low and "• котельники" in low
+    assert "• аминьевская" in low and "• хорошево" in low
+    assert "выберите район" in low
+    assert "свободные квартиры" in low
+    assert text.count("•") >= 15
     assert "чехов" not in low and "дягилев" not in low
     assert "уточню более точно" not in low
 
@@ -33,7 +34,8 @@ def test_looking_starts_with_district_list_no_buttons() -> None:
     msgs, btns, upd, esc = eng.handle({"step": "await_intent"}, "Да, ищу квартиру")
     assert esc is False
     blob = "\n".join(msgs).lower().replace("ё", "е")
-    assert "коммунарка" in blob and "прокшино" in blob
+    assert "• коммунарка" in blob and "• прокшино" in blob
+    assert "выберите район" in blob
     assert "чехов" not in blob
     assert "уточню более точно" not in blob
     assert upd.get("step") == "await_district"

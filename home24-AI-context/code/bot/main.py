@@ -1271,6 +1271,12 @@ async def run_manager(
         safe = _guest_safe(msgs)
         # сначала сохраняем сессию — до отправки, чтобы гонка не откатывала шаг
         stop_req = bool(updates.pop("stop_requested", False)) if updates else False
+        prev_slots = {
+            "dates": str(sess.get("dates") or ""),
+            "guests": str(sess.get("guests") or ""),
+            "district": str(sess.get("district") or ""),
+            "favorite": str(sess.get("favorite") or ""),
+        }
         if updates:
             if updates.get("step") and updates["step"] not in known:
                 updates.pop("step", None)
@@ -1280,6 +1286,22 @@ async def run_manager(
             except Exception:
                 logger.exception("session save")
                 await notify_admin(f"Не сохранил сессию {chat_id}")
+
+        # amoCRM: создать/обновить сделку по слотам (ошибка amo не роняет ответ)
+        try:
+            from bot.amocrm import sync_session as _amo_sync_session
+
+            amo_patch = _amo_sync_session(
+                sess,
+                chat_id=str(chat_id),
+                prev=prev_slots,
+                escalate=bool(escalate),
+            )
+            if amo_patch:
+                store.save_session(chat_id, **amo_patch)
+                sess.update(amo_patch)
+        except Exception:
+            logger.exception("amocrm sync")
 
         if stop_req or (sess.get("context") or {}).get("stopped"):
             store.mark_stopped(chat_id=chat_id)

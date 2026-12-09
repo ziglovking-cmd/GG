@@ -13,15 +13,20 @@
 
 ```env
 AMOCRM_BASE_URL=https://odinmaltseva.amocrm.ru
-AMOCRM_[REDACTED]
+AMOCRM_TOKEN=...
+AMOCRM_CLIENT_ID=...
+AMOCRM_CLIENT_SECRET=...
+AMOCRM_PIPELINE_ID=11239610
+AMOCRM_FIELD_GUESTS=1321491
+AMOCRM_FIELD_COMMENT=1321709
+AMOCRM_FIELD_TELEGRAM=1215243
 AMOCRM_FIELD_DATES=
-AMOCRM_FIELD_GUESTS=
 AMOCRM_FIELD_DISTRICT=
 AMOCRM_FIELD_OPTION=
-AMOCRM_FIELD_TELEGRAM=
 ```
 
 `AMOCRM_FIELD_*` — числовые id дополнительных полей. Пока id пустой, это поле не отправляется.
+Даты у бота — фраза («с 6 по 9 января»), поэтому в `date_time` поля не пишем: сводка уходит в `AMOCRM_FIELD_COMMENT`.
 
 ## Когда бот должен писать в amo
 
@@ -33,6 +38,8 @@ AMOCRM_FIELD_TELEGRAM=
 | Гость выбрал вариант | создать, если пропустили прошлый шаг | дописать название квартиры |
 | Передача менеджеру | создать с тем, что уже известно | примечание, без второй сделки |
 
-Вызов из живого ответа ещё не подключён, чтобы пустой токен не трогал Telegram и amo. Следующий коммит: после того как токен лежит на сервере, вызвать `maybe_sync` в этих трёх местах и проверить чтение одной сделки. Ошибку amo ответ гостю не должен ронять — `maybe_sync` это уже глушит.
+Вызов из живого ответа: `bot/main.py` → `amocrm.sync_session` после сохранения сессии.
+События: `dates_guests` / `option_pick` / `handoff`. `amo_lead_id` пишется в `context`.
+Ошибку amo ответ гостю не роняет — `maybe_sync` глушит исключения.
 
 Проверка без сети: `python tests/test_amocrm.py`.

@@ -101,6 +101,7 @@ def test_sync_calls_transport_when_configured() -> None:
     assert created["action"] == "create"
     assert seen[0][0] == "POST"
     assert seen[0][1] == "/api/v4/leads"
+    assert isinstance(seen[0][2], list) and seen[0][2][0]["name"].startswith("Home24")
     noted = amocrm.sync_event(
         "handoff",
         {"dates": "май", "guests": "2", "option": "Сандал"},
@@ -110,9 +111,27 @@ def test_sync_calls_transport_when_configured() -> None:
     )
     assert noted["action"] == "note"
     assert seen[1][1] == "/api/v4/leads/15/notes"
-    assert "Сандал" in seen[1][2]["params"]["text"]
+    assert isinstance(seen[1][2], list)
+    assert "Сандал" in seen[1][2][0]["params"]["text"]
     assert "test-token" not in str(seen)
     _clear_env()
+
+
+def test_detect_and_guest_from_session() -> None:
+    sess = {
+        "name": "Ия",
+        "dates": "с 6 по 9 января",
+        "guests": "3",
+        "district": "центр",
+        "step": "await_returning",
+        "context": {"pets": "животные"},
+    }
+    assert amocrm.detect_event(sess) == "dates_guests"
+    assert amocrm.detect_event(sess, escalate=True) == "handoff"
+    g = amocrm.guest_from_session(sess, chat_id="481263991")
+    assert g["telegram_id"] == "481263991"
+    assert g["pets"] == "животные"
+    assert g["guests"] == "3"
 
 
 if __name__ == "__main__":
@@ -120,4 +139,5 @@ if __name__ == "__main__":
     test_plan_matches_funnel()
     test_payload_uses_only_configured_fields()
     test_sync_calls_transport_when_configured()
+    test_detect_and_guest_from_session()
     print("ok")

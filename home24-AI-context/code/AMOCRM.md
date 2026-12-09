@@ -1,6 +1,6 @@
 # amoCRM — следующий шаг
 
-Кода интеграции раньше не было. Сейчас есть `bot/amocrm.py`: он **ничего не шлёт**, пока в окружении сервера пустые `AMOCRM_BASE_URL` и `AMOCRM_TOKEN`. Ключи в репозиторий и в архив Windows не кладём.
+Кода интеграции раньше не было. Сейчас есть `bot/amocrm.py`. Ключи могут лежать в `.env`, но **запись в воронку выключена**, пока нет `AMOCRM_SYNC=1` (сейчас только просмотр/обучение ИИ). Ключи в репозиторий и в архив Windows не кладём.
 
 Поле «Telegram уведомление» не нужно. Это исходящее уведомление, не история чата. Гостя ищем по телефону или по Telegram id на контакте.
 
@@ -16,6 +16,7 @@ AMOCRM_BASE_URL=https://odinmaltseva.amocrm.ru
 AMOCRM_TOKEN=...
 AMOCRM_CLIENT_ID=...
 AMOCRM_CLIENT_SECRET=...
+AMOCRM_SYNC=0
 AMOCRM_PIPELINE_ID=11239610
 AMOCRM_FIELD_GUESTS=1321491
 AMOCRM_FIELD_COMMENT=1321709
@@ -24,6 +25,8 @@ AMOCRM_FIELD_DATES=
 AMOCRM_FIELD_DISTRICT=
 AMOCRM_FIELD_OPTION=
 ```
+
+`AMOCRM_SYNC=0` (или пусто) — ключи можно держать, сделок бот не создаёт. Включить воронку позже: `AMOCRM_SYNC=1` и рестарт.
 
 `AMOCRM_FIELD_*` — числовые id дополнительных полей. Пока id пустой, это поле не отправляется.
 Даты у бота — фраза («с 6 по 9 января»), поэтому в `date_time` поля не пишем: сводка уходит в `AMOCRM_FIELD_COMMENT`.
@@ -38,7 +41,8 @@ AMOCRM_FIELD_OPTION=
 | Гость выбрал вариант | создать, если пропустили прошлый шаг | дописать название квартиры |
 | Передача менеджеру | создать с тем, что уже известно | примечание, без второй сделки |
 
-Вызов из живого ответа: `bot/main.py` → `amocrm.sync_session` после сохранения сессии.
+Вызов из живого ответа: `bot/main.py` → `amocrm.sync_session` после сохранения сессии
+(но при `AMOCRM_SYNC≠1` сразу no-op).
 События: `dates_guests` / `option_pick` / `handoff`. `amo_lead_id` пишется в `context`.
 Ошибку amo ответ гостю не роняет — `maybe_sync` глушит исключения.
 

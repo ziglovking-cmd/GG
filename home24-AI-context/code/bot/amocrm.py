@@ -1,6 +1,7 @@
 """amoCRM: когда создавать и обновлять сделку из воронки бота.
 
-Сеть не вызывается, пока в окружении нет AMOCRM_BASE_URL и AMOCRM_TOKEN.
+Сеть на запись не вызывается, пока AMOCRM_SYNC не включён (по умолчанию выкл).
+Ключи могут лежать в .env для просмотра/отладки — без AMOCRM_SYNC=1 сделок не будет.
 Ключи сюда не вшиваются. Поле «Telegram уведомление» не используется:
 гость ищется по телефону или Telegram id контакта.
 """
@@ -31,8 +32,18 @@ def token() -> str:
     return (os.getenv("AMOCRM_TOKEN") or "").strip()
 
 
+def sync_enabled() -> bool:
+    """Запись в воронку только при явном AMOCRM_SYNC=1."""
+    return (os.getenv("AMOCRM_SYNC") or "").strip().lower() in ("1", "true", "yes", "on")
+
+
 def configured() -> bool:
+    """Есть ключи (можно читать API). Для записи ещё нужен sync_enabled()."""
     return bool(base_url() and token())
+
+
+def writes_enabled() -> bool:
+    return configured() and sync_enabled()
 
 
 def plan_action(event: str, *, has_lead: bool) -> str:
@@ -237,9 +248,11 @@ def sync_event(
     lead_id: int | None = None,
     transport: Transport | None = None,
 ) -> dict[str, Any]:
-    """Собрать действие. Без токена сеть не трогаем. create/update — массив (API v4)."""
+    """Собрать действие. Без токена / без AMOCRM_SYNC сеть на запись не трогаем."""
     if not configured():
         return {"ok": False, "skipped": True, "reason": "not_configured", "event": event}
+    if not sync_enabled():
+        return {"ok": False, "skipped": True, "reason": "sync_disabled", "event": event}
     action = plan_action(event, has_lead=has_lead or bool(lead_id))
     if action == "skip":
         return {"ok": False, "skipped": True, "reason": "unknown_event", "event": event}
@@ -290,7 +303,7 @@ def sync_session(
     escalate: bool = False,
 ) -> dict[str, Any]:
     """Определить событие и синкнуть; вернуть ctx-patch с amo_lead_id при успехе."""
-    if not configured():
+    if not writes_enabled():
         return {}
     event = detect_event(sess, prev=prev, escalate=escalate)
     if not event:

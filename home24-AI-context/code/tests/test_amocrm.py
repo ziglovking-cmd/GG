@@ -15,12 +15,14 @@ def _clear_env() -> None:
     for key in (
         "AMOCRM_BASE_URL",
         "AMOCRM_TOKEN",
+        "AMOCRM_SYNC",
         "AMOCRM_PIPELINE_ID",
         "AMOCRM_FIELD_DATES",
         "AMOCRM_FIELD_GUESTS",
         "AMOCRM_FIELD_DISTRICT",
         "AMOCRM_FIELD_OPTION",
         "AMOCRM_FIELD_TELEGRAM",
+        "AMOCRM_FIELD_COMMENT",
     ):
         os.environ.pop(key, None)
 
@@ -83,10 +85,36 @@ def test_payload_uses_only_configured_fields() -> None:
     _clear_env()
 
 
+def test_sync_disabled_by_default_even_with_token() -> None:
+    _clear_env()
+    os.environ["AMOCRM_BASE_URL"] = "https://example.amocrm.ru"
+    os.environ["AMOCRM_TOKEN"] = "test-token"
+    called = {"n": 0}
+
+    def transport(method, path, body):
+        called["n"] += 1
+        return {}
+
+    out = amocrm.sync_event(
+        "dates_guests",
+        {"name": "Гость", "dates": "май", "guests": "2"},
+        transport=transport,
+    )
+    assert out["skipped"] is True
+    assert out["reason"] == "sync_disabled"
+    assert called["n"] == 0
+    assert amocrm.sync_session(
+        {"dates": "май", "guests": "2", "context": {}},
+        chat_id="1",
+    ) == {}
+    _clear_env()
+
+
 def test_sync_calls_transport_when_configured() -> None:
     _clear_env()
     os.environ["AMOCRM_BASE_URL"] = "https://example.amocrm.ru"
     os.environ["AMOCRM_TOKEN"] = "test-token"
+    os.environ["AMOCRM_SYNC"] = "1"
     seen = []
 
     def transport(method, path, body):
@@ -138,6 +166,7 @@ if __name__ == "__main__":
     test_not_configured_skips_network()
     test_plan_matches_funnel()
     test_payload_uses_only_configured_fields()
+    test_sync_disabled_by_default_even_with_token()
     test_sync_calls_transport_when_configured()
     test_detect_and_guest_from_session()
     print("ok")

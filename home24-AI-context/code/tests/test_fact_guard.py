@@ -40,6 +40,24 @@ def test_unknown_flat_renamed():
     assert "Фантазия999" not in fixed
 
 
+def test_calendar_dark_blue_not_renamed_to_variant():
+    """TravelLine «Дарк Блю» ≈ карта «дарк»/dark blue — не превращать в «вариант»."""
+    text = (
+        "Свободны по календарю на 25–27 декабря:\n\n"
+        "1) «Малевич», 6 510 ₽ за 2 ночи\n"
+        "2) «Фрейя», 6 882 ₽ за 2 ночи\n"
+        "3) «Дарк Блю», 7 254 ₽ за 2 ночи\n"
+        "4) «Мондриан», 9 486 ₽ за 2 ночи\n"
+        "5) «Перо», 9 486 ₽ за 2 ночи"
+    )
+    offers = ["Малевич", "Фрейя", "Дарк Блю", "Мондриан", "Перо"]
+    issues = audit_message(text, offers=offers)
+    assert not any(i.startswith("unknown_flat:") for i in issues)
+    out = guard_outbound([text], sess={"context": {"offers": offers}})
+    assert "Дарк Блю" in out[0]
+    assert "вариант»" not in out[0]
+
+
 def test_guard_outbound_list():
     out = guard_outbound(["Залог 10 000 руб. Ок?"])
     assert len(out) == 1

@@ -135,3 +135,27 @@ def test_booking_confirm_yes_hands_off() -> None:
     assert esc is True
     assert upd.get("handed_off") == 1 or upd.get("step") == "handed_off"
     assert "менеджера" in "\n".join(msgs).lower()
+
+
+def test_booking_confirm_pet_question_stays_on_summary() -> None:
+    """«Собака, сколько доплата?» на сверке — ответ + новая сверка, не handoff."""
+    sess = _sess(
+        step="await_booking_confirm",
+        favorite="Фрейя",
+        context={
+            "comfort_asked": True,
+            "prefs": "доп. для комфорта: Зарядка",
+            "report_docs": "нет",
+            "offers": ["Малевич", "Фрейя", "Дарк Блю"],
+        },
+    )
+    msgs, _, upd, esc = _booking_confirm_reply(  # type: ignore[misc]
+        sess, "У нас будет собака,сколько доплата?"
+    )
+    assert esc is False
+    assert upd.get("step") == "await_booking_confirm"
+    assert (upd.get("context") or {}).get("pets")
+    blob = "\n".join(msgs).lower()
+    assert "менеджера" not in blob
+    assert "сверим" in blob or "верно" in blob
+    assert "животн" in blob or "собак" in blob or "питом" in blob

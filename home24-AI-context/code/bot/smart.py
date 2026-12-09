@@ -2314,7 +2314,7 @@ def _docs_reply(
 def _booking_confirm_reply(
     sess: dict[str, Any], raw: str
 ) -> tuple[list[str], None, dict[str, Any], bool] | None:
-    """Гость подтвердил итог → менеджеру; иначе тоже передаём с пометкой поправить."""
+    """Гость подтвердил итог → менеджеру; вопрос/правка слота — ответить и снова сверка."""
     if str(sess.get("step") or "") != "await_booking_confirm":
         return None
     from bot.phrases import HANDOFF_LINE, is_consent
@@ -2322,6 +2322,51 @@ def _booking_confirm_reply(
 
     low = (raw or "").strip()
     ctx = dict(sess.get("context") or {})
+    fav = str(sess.get("favorite") or "").strip()
+
+    # вопрос про животных / доплату — не handoff, обновить сверку
+    if re.search(r"(?i)собак|кошк|питом|животн|доплат", low) and not (
+        is_consent(low)
+        and not re.search(r"(?i)собак|кошк|питом|животн", low)
+    ):
+        pet = None
+        try:
+            pet = _pet_bits(low)
+        except Exception:
+            pet = None
+        if pet:
+            ctx["pets"] = pet[1]
+        elif re.search(r"(?i)собак", low):
+            ctx["pets"] = "собака"
+        elif re.search(r"(?i)кошк|\bкот", low):
+            ctx["pets"] = "кошка"
+        else:
+            ctx["pets"] = "питомец"
+        kind = "собакой" if "собак" in str(ctx.get("pets") or "").lower() else "питомцем"
+        try:
+            from bot.apartments_map import allows_pets, pets_fee_rub
+
+            if fav and allows_pets(fav):
+                fee = pets_fee_rub(fav) or 500
+                fee_s = f"{fee:,}".replace(",", "\u00a0")
+                ack = f"С {kind} в «{fav}» можно, доплата {fee_s} ₽/сутки."
+            elif fav:
+                ack = (
+                    f"В «{fav}» с животными нельзя. "
+                    "Могу подобрать другую квартиру под питомца — напишите, "
+                    "или подтвердите эту без животного."
+                )
+            else:
+                ack = PETS_EARLY_LINE
+        except Exception:
+            ack = PETS_EARLY_LINE
+        base = {**sess, "context": ctx, "favorite": fav}
+        return _booking_summary_state(base, ack=ack, ctx_extra=ctx)
+
+    # другой вопрос на сверке — не глушим handoff'ом, пусть ответит FAQ/LLM
+    if "?" in low and not is_consent(low) and not is_refusal(low):
+        return None
+
     if is_consent(low) or re.match(r"(?i)^\s*(да|верно|вс[её]\s*верно|ок|окей|подтверждаю)\b", low):
         ack = "Отлично)"
     elif is_refusal(low) or re.match(r"(?i)^\s*(нет|не\s*верно|ошибк)", low):

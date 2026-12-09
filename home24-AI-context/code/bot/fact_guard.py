@@ -85,13 +85,35 @@ def _parse_money(raw: str) -> int | None:
         return None
 
 
+def _norm_title(raw: str) -> str:
+    return (raw or "").strip().lower().replace("ё", "е")
+
+
 def _known_titles() -> set[str]:
     try:
         from bot.apartments_map import known_apartment_titles
 
-        return {t.strip().lower() for t in known_apartment_titles() if t}
+        return {_norm_title(t) for t in known_apartment_titles() if t}
     except Exception:
         return set()
+
+
+def _title_known(low: str, known: set[str], offer_set: set[str]) -> bool:
+    """True если имя из текущих офферов или карты (в т.ч. «Дарк Блю» ≈ «дарк»/dark blue)."""
+    if not low:
+        return False
+    if low in offer_set or low in known:
+        return True
+    pool = known | offer_set
+    for k in pool:
+        if not k:
+            continue
+        if low in k or k in low:
+            return True
+        toks = [t for t in re.split(r"\s+", low) if len(t) > 2]
+        if toks and all(t in k for t in toks):
+            return True
+    return False
 
 
 def _known_metros() -> set[str]:
@@ -129,7 +151,14 @@ def _allows_pets(name: str) -> bool | None:
 
 
 def _is_card_block(text: str) -> bool:
-    return bool(re.search(r"(?m)^1\)", text or ""))
+    raw = text or ""
+    if re.search(r"(?m)^1\)", raw):
+        return True
+    # календарь иногда склеивают в один пузырь — всё равно не трогаем имена
+    return bool(
+        re.search(r"(?i)свободн\w*\s+по\s+календар", raw)
+        and re.search(r"(?m)^\d+\)", raw)
+    )
 
 
 def audit_message(
@@ -185,17 +214,18 @@ def audit_message(
                 issues.append(f"unknown_metro:{st}")
 
     # неизвестное имя квартиры в «ёлочках»
-    offer_set = {o.strip().lower() for o in (offers or []) if o}
-    known = _known_titles()
-    for name in _FLAT_QUOTE.findall(raw):
-        low = name.strip().lower()
-        if not low or _SKIP_FLAT.match(low):
-            continue
-        if re.search(rf"(?i)по\s*«{re.escape(name)}»", raw):
-            continue
-        if offer_set and low not in offer_set and (not known or low not in known):
-            issues.append(f"unknown_flat:{name}")
-        elif known and low not in known:
+    # карточки календаря — источник правды: не переименовываем в «вариант»
+    if not _is_card_block(raw):
+        offer_set = {_norm_title(o) for o in (offers or []) if o}
+        known = _known_titles()
+        for name in _FLAT_QUOTE.findall(raw):
+            low = _norm_title(name)
+            if not low or _SKIP_FLAT.match(low):
+                continue
+            if re.search(rf"(?i)по\s*«{re.escape(name)}»", raw):
+                continue
+            if _title_known(low, known, offer_set):
+                continue
             issues.append(f"unknown_flat:{name}")
 
     if _PET_CLAIM.search(raw):
@@ -280,7 +310,10 @@ def repair_message(text: str, issues: list[str]) -> str:
 
         def _keep(m: re.Match[str]) -> str:
             name = m.group(1)
-            if known and name.strip().lower() not in known:
+            low = _norm_title(name)
+            if _title_known(low, known, set()):
+                return m.group(0)
+            if known and low not in known:
                 return "«вариант»"
             return m.group(0)
 

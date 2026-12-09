@@ -78,9 +78,46 @@ def test_ai_only_keeps_pick_and_thanks():
         os.environ.pop("SMART_AI_ONLY", None)
 
 
+def test_ai_only_funnel_keeps_slots_without_llm():
+    os.environ["SMART_AI_ONLY"] = "1"
+    try:
+        from bot import smart
+
+        sess = {
+            "step": "await_district",
+            "dates": "",
+            "guests": "",
+            "district": "",
+            "context": {"outreach": True, "offer_open": True},
+        }
+        d = smart._craft_early_raw(sess, "Коммунарка", [])
+        assert d is not None
+        assert d[2].get("district")
+        assert "дат" in " ".join(d[0]).lower()
+
+        sess2 = {**sess, "district": "Коммунарка"}
+        dates = smart._craft_early_raw(sess2, "22.12 по 25.12", [])
+        assert dates is not None
+        assert dates[2].get("dates")
+        assert "сколько" in " ".join(dates[0]).lower()
+
+        sess3 = {
+            **sess2,
+            "dates": dates[2].get("dates") or "22–25 декабря",
+            "guests": "",
+        }
+        guests = smart._craft_early_raw(sess3, "2", [])
+        assert guests is not None
+        # либо спросит район (уже есть) либо календарь / сколько — но гости должны записаться
+        assert guests[2].get("guests") == "2" or "район" in " ".join(guests[0]).lower() or "свобод" in " ".join(guests[0]).lower()
+    finally:
+        os.environ.pop("SMART_AI_ONLY", None)
+
+
 if __name__ == "__main__":
     test_playbook_has_live_manager_volume()
     test_playbook_covers_bug_prone_phrases()
     test_ai_only_skips_brittle_area_rule()
     test_ai_only_keeps_pick_and_thanks()
+    test_ai_only_funnel_keeps_slots_without_llm()
     print("ok ai_only_manager")

@@ -1000,7 +1000,8 @@ async def _call_understand(
 ) -> tuple[str, str] | None:
     if _UNDERSTAND_HOOK is not None:
         return await _UNDERSTAND_HOOK(system, messages)
-    timeout = _env_float("SMART_TIMEOUT_SEC", 12.0)
+    # короткий per-provider: иначе один ahub-timeout съедает весь reply budget
+    timeout = _env_float("SMART_TIMEOUT_SEC", 6.0)
     max_tokens = _env_int("SMART_MAX_TOKENS", 480)
     providers = load_providers(role="understand")
     if not providers:
@@ -2509,6 +2510,194 @@ def _craft_early_ai_safety(
             False,
         )
 
+    # «да» / «здравствуйте, д» на рассылку — без LLM (ahub часто таймаутится)
+    scripted = _script_reply(sess, raw, history)
+    if scripted:
+        return scripted
+
+    # явные слоты / «есть свободные?» — детерминированная воронка, даже в AI-only
+    funnel = _funnel_slot_reply(sess, raw, history)
+    if funnel:
+        return funnel
+
+    return None
+
+
+def _funnel_slot_reply(
+    sess: dict[str, Any],
+    raw: str,
+    history: list[dict[str, Any]] | None = None,
+) -> tuple[list[str], list[tuple[str, str]] | None, dict[str, Any], bool] | None:
+    """Даты/гости/район/наличие без LLM — слоты не теряются при таймауте ahub."""
+    raw = (raw or "").strip()
+    if not raw:
+        return None
+    said_dates = parse_dates(raw)
+    said_guests = parse_guests(raw)
+    said_district = parse_district(raw)
+    avail = bool(_AVAIL_RE.search(raw)) and not re.search(
+        r"(?i)вариант[ыа]?\s*ещё|другие", raw
+    )
+    if not (said_dates or said_guests or said_district or avail):
+        return None
+
+    heard = _overlay_heard(sess, raw)
+    try:
+        pet = _pet_bits(raw)
+    except Exception:
+        pet = None
+    if pet:
+        ctx = dict(heard.get("context") or {})
+        ctx["pets"] = pet[1]
+        heard["context"] = ctx
+
+    dates = str(heard.get("dates") or "").strip()
+    guests = str(heard.get("guests") or "").strip()
+    district = str(heard.get("district") or "").strip()
+    want_cards = bool(
+        avail or (dates and guests and district and (said_dates or said_guests or said_district or avail))
+    )
+
+    if want_cards:
+        from bot.travelline import availability_offer, free_offer_cards, stay_span
+
+        phrase = normalize_dates_phrase(dates) or dates
+        span = stay_span(phrase) if phrase else None
+        if not phrase or not span:
+            state = _craft_state(heard, step="await_dates", path="smart:rule/funnel-dates")
+            if district:
+                state["district"] = district
+            if guests:
+                state["guests"] = guests
+            return (
+                ["Подскажите, пожалуйста, на какие даты планируете поездку?"],
+                BUTTONS.get("dates"),
+                state,
+                False,
+            )
+        if not guests:
+            state = _craft_state(heard, step="await_guests", path="smart:rule/funnel-guests")
+            state["dates"] = phrase
+            if district:
+                state["district"] = district
+            return (
+                ["Напишите, сколько вас будет — сверю свободные под вас."],
+                BUTTONS.get("guests"),
+                state,
+                False,
+            )
+        if not district:
+            state = _craft_state(heard, step="await_district", path="smart:rule/funnel-district")
+            state["dates"] = phrase
+            state["guests"] = guests
+            return (
+                [
+                    "Какой район удобнее — центр, ближе к центру, зелёный, "
+                    "спальный или Подмосковье?"
+                ],
+                None,
+                state,
+                False,
+            )
+        adults = _guest_need(guests)
+        calendar_line, avail_names = free_offer_cards(
+            phrase, adults, district=district, lead=""
+        )
+        if not calendar_line:
+            calendar_line, avail_names = availability_offer(
+                phrase, adults, district, text=raw, next_step=True
+            )
+        if not calendar_line:
+            state = _craft_state(
+                heard, step="await_returning", path="smart:rule/funnel-empty"
+            )
+            state["dates"] = phrase
+            state["guests"] = guests
+            state["district"] = district
+            return (
+                [
+                    f"На {phrase} в «{district}» по календарю свободных сейчас не вижу. "
+                    "Могу глянуть соседние районы — напишите, или подключу менеджера."
+                ],
+                None,
+                state,
+                False,
+            )
+        state = _craft_state(
+            heard,
+            step="await_returning",
+            path="smart:rule/funnel-calendar",
+            ctx_extra={
+                "tl_offers": avail_names,
+                "offers": avail_names,
+                "tl_dates": phrase,
+            },
+        )
+        state["dates"] = phrase
+        state["guests"] = guests
+        state["district"] = district
+        return [calendar_line], None, state, False
+
+    if said_district and not dates:
+        state = _craft_state(heard, step="await_dates", path="smart:rule/funnel-district")
+        state["district"] = district
+        if guests:
+            state["guests"] = guests
+        return (
+            ["Подскажите, пожалуйста, на какие даты планируете поездку?"],
+            BUTTONS.get("dates"),
+            state,
+            False,
+        )
+    if said_dates and not guests:
+        state = _craft_state(heard, step="await_guests", path="smart:rule/funnel-dates")
+        state["dates"] = normalize_dates_phrase(dates) or dates
+        if district:
+            state["district"] = district
+        return (
+            ["Сколько вас будет?"],
+            BUTTONS.get("guests"),
+            state,
+            False,
+        )
+    if said_guests and not district:
+        state = _craft_state(heard, step="await_district", path="smart:rule/funnel-guests")
+        state["guests"] = guests
+        if dates:
+            state["dates"] = dates
+        return (
+            ["Какой район удобнее?"],
+            None,
+            state,
+            False,
+        )
+    if dates and guests and district:
+        from bot.travelline import availability_offer, free_offer_cards
+
+        phrase = normalize_dates_phrase(dates) or dates
+        adults = _guest_need(guests)
+        calendar_line, avail_names = free_offer_cards(
+            phrase, adults, district=district, lead=""
+        )
+        if not calendar_line:
+            calendar_line, avail_names = availability_offer(
+                phrase, adults, district, text=raw, next_step=True
+            )
+        if calendar_line:
+            state = _craft_state(
+                heard,
+                step="await_returning",
+                path="smart:rule/funnel-calendar",
+                ctx_extra={
+                    "tl_offers": avail_names,
+                    "offers": avail_names,
+                    "tl_dates": phrase,
+                },
+            )
+            state["dates"] = phrase
+            state["guests"] = guests
+            state["district"] = district
+            return [calendar_line], None, state, False
     return None
 
 

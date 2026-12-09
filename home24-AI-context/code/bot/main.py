@@ -8,6 +8,7 @@ import asyncio
 import io
 import json
 import logging
+import os
 import random
 import re
 from pathlib import Path
@@ -1227,14 +1228,31 @@ async def run_manager(
         try:
             msgs, buttons, updates, escalate = await asyncio.wait_for(
                 ai_reply(settings, engine, sess, text, history),
-                timeout=14.0,
+                timeout=float(os.getenv("REPLY_TIMEOUT_SEC") or "28"),
             )
         except asyncio.TimeoutError:
             logger.warning("reply timeout chat=%s", chat_id)
             await notify_admin(f"Таймаут ответа · чат {chat_id}")
             from bot.reply_guard import finished_next_line
 
-            msgs = [finished_next_line(sess)]
+            # не теряем слоты из реплики гостя, даже если LLM завис
+            try:
+                from bot.smart import _funnel_slot_reply, _overlay_heard
+
+                funnel = _funnel_slot_reply(sess, text, history)
+                if funnel:
+                    msgs, buttons, updates, escalate = funnel
+                else:
+                    heard = _overlay_heard(sess, text)
+                    updates = {
+                        k: heard[k]
+                        for k in ("dates", "guests", "district")
+                        if heard.get(k) and heard.get(k) != sess.get(k)
+                    }
+                    msgs = [finished_next_line({**sess, **updates})]
+            except Exception:
+                logger.exception("timeout funnel recovery")
+                msgs = [finished_next_line(sess)]
         except Exception:
             logger.exception("reply pipeline")
             await notify_admin(f"Сбой ответа · чат {chat_id}")

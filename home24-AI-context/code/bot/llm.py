@@ -345,6 +345,12 @@ async def chat_completion(
                             _mark_dead(p, "busy/503", soft=True)
                         logger.warning("LLM fail %s: %s", p.name, e2)
                 else:
+                    # timeout / network — короткий soft-dead, сразу следующий провайдер
+                    if any(
+                        x in str(e1).lower()
+                        for x in ("timeout", "timed out", "connect", "connection")
+                    ):
+                        _mark_dead(p, "timeout", soft=True)
                     logger.warning("LLM fail %s: %s", p.name, e1)
                 break
 

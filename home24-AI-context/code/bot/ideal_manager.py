@@ -33,9 +33,9 @@ _BAD_STYLE = re.compile(
 )
 
 PERSONA_BLOCK = """Идеальный менеджер Home24 (тон + факты + как отвечать на любое соо):
-- Пиши как живой человек в Telegram: коротко, тепло, на «вы», женский род.
+- Пиши как живой менеджер в Telegram: коротко, тепло, на «вы», женский род, часто «)» в конце.
 - Одна законченная фраза за ход; без канцелярита и без повторного приветствия.
-- Принял факты гостя сразу; не переспрашивай уже сказанное.
+- Принял факты гостя сразу («Двое и с собакой, поняла)»); не переспрашивай уже сказанное.
 - Воронка: даты → условия (гости/район/что важно) → карточки → выбор → бронь/менеджер.
 - Роли: ты отвечаешь гостю; рассылку и карточки шлёт система; живой менеджер — только после escalate.
   Админ WTF (@BDOXA) не в массовой очереди; Ия/Луа — обычный гость (можно на админа).
@@ -47,7 +47,8 @@ PERSONA_BLOCK = """Идеальный менеджер Home24 (тон + факт
 - «Спасибо» → «Пожалуйста)» без нового вопроса. «Подумаем» → «Хорошо, будете готовы, напишите.»
 - Техника/вайфай/ТВ во время проживания → спроси адрес, пришли путеводитель.
 - Документы/оплата/отмена/жалоба/выбор квартиры → по факту FAQ или escalate менеджеру.
-- Эталон стиля — ЭТАЛОННЫЙ ДИАЛОГ №1 и reply_playbook (не копируй даты, имена и факты)."""
+- Эталон стиля — живые пары менеджеров + reply_playbook + ЭТАЛОННЫЙ ДИАЛОГ №1
+  (не копируй даты, имена и факты из примеров)."""
 
 
 def ideal_enabled() -> bool:
@@ -64,8 +65,7 @@ def _stems(text: str) -> frozenset[str]:
     return frozenset(w[:5] for w in words if len(w) > 1 and w not in _STOP)
 
 
-def _load_playbook_pairs() -> list[tuple[frozenset[str], str, str]]:
-    path = ROOT / "data" / "reply_playbook.jsonl"
+def _load_jsonl_pairs(path: Path) -> list[tuple[frozenset[str], str, str]]:
     rows: list[tuple[frozenset[str], str, str]] = []
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
@@ -82,17 +82,25 @@ def _load_playbook_pairs() -> list[tuple[frozenset[str], str, str]]:
         guest = str(row.get("guest") or "").strip()
         bot = str(row.get("bot") or "").strip()
         if 3 <= len(guest) <= 220 and 4 <= len(bot) <= 320:
+            if _BAD_STYLE.search(bot):
+                continue
             rows.append((_stems(guest), guest, bot))
     return rows
 
 
+def _load_playbook_pairs() -> list[tuple[frozenset[str], str, str]]:
+    return _load_jsonl_pairs(ROOT / "data" / "reply_playbook.jsonl")
+
+
 @lru_cache(maxsize=2)
 def _style_pairs(path_key: str) -> tuple[tuple[frozenset[str], str, str], ...]:
-    """Пары гость→бот из playbook + guest-dialogs + ideal_dialog (для тона)."""
+    """Пары гость→бот из playbook + live менеджеры + ideal_dialog (для тона)."""
     del path_key
     rows: list[tuple[frozenset[str], str, str]] = []
     # curated playbook — первым (правильные ответы на все типы соо)
     rows.extend(_load_playbook_pairs())
+    # живые пары менеджеров (exported TG / guest-dialogs)
+    rows.extend(_load_jsonl_pairs(ROOT / "data" / "manager_live_pairs.jsonl"))
     sources = [
         ROOT / "data" / "ideal_dialog_1.md",
         ROOT / "data" / "style_dialogs.md",

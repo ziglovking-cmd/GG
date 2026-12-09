@@ -43,6 +43,19 @@ logger = logging.getLogger("home24.smart")
 SMART_BOT = os.getenv("SMART_BOT", "1").strip().lower() not in ("0", "false", "no", "off")
 
 
+def ai_only_enabled() -> bool:
+    """Только ИИ + короткий safety: без хрупких rule-веток (район/FAQ/naive).
+
+    Вкл: SMART_AI_ONLY=1. Оставляем thanks / deferral / pick / handoff / booking.
+    """
+    return os.getenv("SMART_AI_ONLY", "").strip().lower() in (
+        "1",
+        "true",
+        "yes",
+        "on",
+    )
+
+
 def _normalize_district_label(dist: str | None) -> str | None:
     """LLM иногда пишет center/calm — в слотах только русские ярлыки."""
     if not dist:
@@ -2394,6 +2407,111 @@ _ALREADY_SAID_RE = re.compile(
 )
 
 
+def _craft_early_ai_safety(
+    sess: dict[str, Any],
+    text: str,
+    history: list[dict[str, Any]],
+) -> tuple[list[str], list[tuple[str, str]] | None, dict[str, Any], bool] | None:
+    """Минимальный safety при SMART_AI_ONLY — остальное пишет LLM по playbook менеджеров."""
+    raw = (text or "").strip()
+    if not raw:
+        return None
+
+    waited = _waiting_reply(sess, raw, history)
+    if waited:
+        return waited
+
+    if re.match(
+        r"(?i)^\s*(спасибо|спс|пасиб\w*|благодар\w*)(\s*(большое|огромное|вам))*[.!)\s🙏🙂]*$",
+        raw,
+    ):
+        from bot import phrases as _P
+
+        return (
+            [_P.pick(_P.THANKS, dict(sess), "thanks")],
+            None,
+            _craft_state(
+                sess,
+                step=str(sess.get("step") or "await_intent"),
+                path="smart:rule/thanks",
+            ),
+            False,
+        )
+
+    colleague = _colleague_call_reply(sess, raw, history)
+    if colleague:
+        return colleague
+
+    confirmed = _booking_confirm_reply(sess, raw)
+    if confirmed:
+        return confirmed
+
+    picked = _tl_pick_reply(sess, raw, history)
+    if picked:
+        return picked
+
+    named = _apartment_pick_reply(sess, raw, history)
+    if named:
+        return named
+
+    if is_guests_negation(raw):
+        state = _craft_state(sess, step="await_guests", path="smart:rule/guests-fix")
+        state["guests"] = ""
+        return (
+            ["Поняла, поправлю) Сколько вас будет?"],
+            BUTTONS.get("guests"),
+            state,
+            False,
+        )
+
+    from bot.engine import deferral_line, is_deferral
+    from bot.phrases import LATER_LINE, is_later_think
+
+    dates_hint = parse_dates(raw)
+    if (
+        is_deferral(raw)
+        and not parse_guests(raw)
+        and not parse_district(raw)
+        and dates_hint in (None, "ещё не определились")
+    ):
+        offers = (sess.get("context") or {}).get("offers") or []
+        line = deferral_line(raw, has_offers=bool(offers))
+        state = _craft_state(
+            sess,
+            step=str(sess.get("step") or "await_returning"),
+            path="smart:rule/deferral",
+            ctx_extra={"funnel_paused": True},
+        )
+        return [line], None, state, False
+
+    if (
+        (
+            is_later_think(raw)
+            or re.search(
+                r"(?i)(позже\s*напиш|напишу\s*позже|"
+                r"пока\s*не\s*думал|дат\w*.{0,24}(позже|потом)|(позже|потом).{0,24}дат)",
+                raw,
+            )
+        )
+        and dates_hint in (None, "ещё не определились")
+        and not parse_guests(raw)
+        and not parse_district(raw)
+    ):
+        return (
+            [LATER_LINE],
+            None,
+            _craft_state(
+                sess,
+                step=str(sess.get("step") or "done"),
+                path="smart:rule/life/later",
+                ctx_extra={"funnel_paused": True},
+            ),
+            False,
+        )
+
+    return None
+
+
 def _craft_early_raw(
     sess: dict[str, Any],
     text: str,
@@ -2403,6 +2521,9 @@ def _craft_early_raw(
     raw = (text or "").strip()
     if not raw:
         return None
+
+    if ai_only_enabled():
+        return _craft_early_ai_safety(sess, text, history)
 
     # Гость думает: на «как надумаете, пишите» ответил «хорошо» → «Будем ждать!», ещё раз → 😊, дальше тишина.
     # Никаких повторных вопросов про даты, гостей и ночи (скрин 46, 10.11).
@@ -3444,8 +3565,10 @@ async def smart_reply(
     if crafted:
         return crafted
 
-    # чистое приветствие — без сразу вопроса про даты
-    if re.fullmatch(
+    ai_only = ai_only_enabled()
+
+    # чистое приветствие — без сразу вопроса про даты (в AI-only отдаём LLM + playbook)
+    if not ai_only and re.fullmatch(
         r"(?i)\s*(привет|здравствуйте|добрый\s+день|доброе\s+утро|добрый\s+вечер|"
         r"хай|здарова|hello|hi)[.!…]?\s*",
         text,
@@ -3466,8 +3589,10 @@ async def smart_reply(
         )
 
     # погода — не выдумываем факты; один пузырь (чтобы dedupe не срезал «к делу»)
-    if re.search(r"(?i)\bпогод|\bградус|\bдожд|\bснег\b", text) and not re.search(
-        r"(?i)квартир|апартамент|заезд|дат", text
+    if (
+        not ai_only
+        and re.search(r"(?i)\bпогод|\bградус|\bдожд|\bснег\b", text)
+        and not re.search(r"(?i)квартир|апартамент|заезд|дат", text)
     ):
         step = str(sess.get("step") or "await_dates")
         slots0 = _session_slots(sess)
@@ -3491,8 +3616,10 @@ async def smart_reply(
         )
 
     # детская кроватка / стульчик — короткий факт, без сброса слотов
-    if re.search(r"(?i)кроватк|стульчик", text) and not re.search(
-        r"(?i)позовите|менеджер", text
+    if (
+        not ai_only
+        and re.search(r"(?i)кроватк|стульчик", text)
+        and not re.search(r"(?i)позовите|менеджер", text)
     ):
         slots0 = _session_slots(sess)
         offers0 = [str(x) for x in ((sess.get("context") or {}).get("offers") or []) if x]
@@ -3525,8 +3652,10 @@ async def smart_reply(
         )
 
     # грубость — короткое извинение + конкретный следующий шаг
-    if re.search(r"(?i)\bтуп|\bидиот|\bдур[ае]|\bхер|\bблин\b.*ответ", text) and not re.search(
-        r"(?i)позовите|менеджер|жалоб", text
+    if (
+        not ai_only
+        and re.search(r"(?i)\bтуп|\bидиот|\bдур[ае]|\bхер|\bблин\b.*ответ", text)
+        and not re.search(r"(?i)позовите|менеджер|жалоб", text)
     ):
         q, ask = _forward_question(sess, history)
         from bot.ai import _ask_key
@@ -3596,14 +3725,14 @@ async def smart_reply(
     try:
         from bot.examples import similar_examples
 
-        examples = similar_examples(text)
+        examples = similar_examples(text, k=5 if ai_only else 3, max_chars=960 if ai_only else 720)
     except Exception:
         examples = ""
     try:
         from bot.ideal_manager import persona_for_llm, similar_style
 
         persona = persona_for_llm()
-        style = similar_style(text)
+        style = similar_style(text, k=4 if ai_only else 3, max_chars=800 if ai_only else 640)
     except Exception:
         logger.exception("ideal manager context failed")
         persona = ""
@@ -3611,6 +3740,12 @@ async def smart_reply(
     system = (
         f"{_prompt()}\n\n"
         + (f"{persona}\n\n" if persona else "")
+        + (
+            "Режим AI-only: пиши как живой менеджер Home24 из примеров ниже; "
+            "не переспрашивай уже известные слоты; «пока думаем» — пауза, не район.\n\n"
+            if ai_only
+            else ""
+        )
         + f"Сессия (слоты): {json.dumps(slots_now, ensure_ascii=False)}\n\n"
         + f"{rag_block}\n\n"
         + f"Каталог (релевантный срез, zone=center|calm|other):\n{catalog}\n\n"

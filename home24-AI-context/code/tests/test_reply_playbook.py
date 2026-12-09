@@ -17,7 +17,7 @@ def test_playbook_file_covers_core_intents():
     path = ROOT / "data" / "reply_playbook.jsonl"
     assert path.is_file()
     rows = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()]
-    assert len(rows) >= 80
+    assert len(rows) >= 200
     intents = {r["intent"] for r in rows}
     for need in (
         "deposit",
@@ -40,7 +40,7 @@ def test_examples_prefer_playbook_deposit_and_pets():
     from bot import examples
 
     examples.clear_examples_cache()
-    assert examples.playbook_count() >= 80
+    assert examples.playbook_count() >= 200
 
     dep = examples.similar_examples("какой залог?")
     assert "2 000" in dep or "2000" in dep

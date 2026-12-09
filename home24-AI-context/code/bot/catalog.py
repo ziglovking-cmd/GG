@@ -597,26 +597,33 @@ def wants_variants(text: str) -> bool:
 
 
 def parse_offer_pick(text: str) -> int | None:
-    """1|2|3 если гость выбирает вариант из списка."""
+    """1…12 если гость выбирает вариант из списка (в т.ч. кнопка «1. Шир»)."""
     t = (text or "").lower().strip()
+    # кнопка / «1. Шир» / «2) Матисс»
+    m = re.fullmatch(r"\s*([1-9]|1[0-2])\s*[.)]\s*.{0,60}", t)
+    if m:
+        return int(m.group(1))
     # «3 вариант», «вариант 3», «№2»
-    m = re.search(r"вариант\s*[№#]?\s*([1-3])\b", t)
+    m = re.search(r"вариант\s*[№#]?\s*([1-9]|1[0-2])\b", t)
     if m:
         return int(m.group(1))
-    m = re.search(r"\b([1-3])\s*вариант", t)
+    m = re.search(r"\b([1-9]|1[0-2])\s*вариант", t)
     if m:
         return int(m.group(1))
-    m = re.search(r"[№#]\s*([1-3])\b", t)
+    m = re.search(r"[№#]\s*([1-9]|1[0-2])\b", t)
     if m:
         return int(m.group(1))
     # «давайте 1», «дайте 2», «беру 3», «номер 1»
     m = re.search(
-        r"(?i)(?:давайте|дайте|беру|возьму|номер|выберу|выбираю)\s*[№#]?\s*([1-3])\b",
+        r"(?i)(?:давайте|дайте|беру|возьму|номер|выберу|выбираю)\s*[№#]?\s*([1-9]|1[0-2])\b",
         t,
     )
     if m:
         return int(m.group(1))
-    m = re.search(r"(?i)\b(перв(ый|ая|ое|ую|ого)|втор(ой|ая|ое|ую|ого)|трет(ий|ья|ье|ью|ьего))\b", t)
+    m = re.search(
+        r"(?i)\b(перв(ый|ая|ое|ую|ого)|втор(ой|ая|ое|ую|ого)|трет(ий|ья|ье|ью|ьего))\b",
+        t,
+    )
     if m:
         w = m.group(1)
         if w.startswith("перв"):
@@ -628,18 +635,19 @@ def parse_offer_pick(text: str) -> int | None:
     if re.search(
         r"(?i)(подходит|устраивает|беру|хочу\s+эт|нравит|пойдёт|пойдет|ок|хорошо|беру\s)",
         t,
-    ) or re.search(r"(?i)\bмне\s+[1-3]\b", t):
-        m = re.search(r"\b([1-3])\b", t)
+    ) or re.search(r"(?i)\bмне\s+([1-9]|1[0-2])\b", t):
+        m = re.search(r"\b([1-9]|1[0-2])\b", t)
         if m:
             return int(m.group(1))
     # «1 впервые» / «2 были» — номер + returning в одной фразе
     if re.search(r"(?i)впервые|не\s*был|были\s*у|постоянн", t):
-        m = re.search(r"\b([1-3])\b", t)
+        m = re.search(r"\b([1-9]|1[0-2])\b", t)
         if m:
             return int(m.group(1))
-    # голое «1» / «2» / «3» — только если короткое сообщение
-    if re.fullmatch(r"\s*[1-3]\s*[.)]?\s*", t):
-        return int(re.search(r"[1-3]", t).group(0))
+    # голое «1» / «2» / «10» — только если короткое сообщение
+    m = re.fullmatch(r"\s*([1-9]|1[0-2])\s*[.)]?\s*", t)
+    if m:
+        return int(m.group(1))
     return None
 
 

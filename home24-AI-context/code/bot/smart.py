@@ -19,6 +19,7 @@ from bot.engine import (
     is_stop_request,
     is_guests_negation,
     normalize_dates_phrase,
+    offer_pick_buttons,
     parse_budget,
     parse_dates,
     parse_district,
@@ -2350,7 +2351,13 @@ def _tl_pick_reply(
         when = dates
     low = (raw or "").lower().strip()
     chosen = ""
-    m = re.fullmatch(r"\s*(?:№\s*)?(\d)\s*[.)!]*\s*(?:вариант\w*)?\s*", low)
+    m = re.fullmatch(
+        r"\s*(?:№\s*)?([1-9]|1[0-2])\s*[.)!]+\s*.{0,60}",
+        low,
+    ) or re.fullmatch(
+        r"\s*(?:№\s*)?([1-9]|1[0-2])\s*[.)!]*\s*(?:вариант\w*)?\s*",
+        low,
+    )
     if m and 1 <= int(m.group(1)) <= len(names):
         chosen = names[int(m.group(1)) - 1]
     if not chosen:
@@ -2396,7 +2403,8 @@ def _tl_pick_reply(
                                  ctx_extra={"tl_offers": more_names, "offers": more_names, "tl_dates": dates,
                                             "tl_shown": shown_all + more_names})
             # «по календарю свобод…» — чтобы выбор номером из этого списка тоже сработал
-            return [cards.replace("Вот ещё свободные", "Вот ещё по календарю свободные", 1)], None, state, False
+            line = cards.replace("Вот ещё свободные", "Вот ещё по календарю свободные", 1)
+            return [line], offer_pick_buttons(more_names), state, False
         state = _craft_state(sess, step="handed_off", path="smart:rule/tl-more", esc=True)
         return ["Других свободных на эти даты в календаре нет. Передам менеджеру, он поищет варианты 🙂"], None, state, True
     return None
@@ -2636,7 +2644,7 @@ def _funnel_slot_reply(
         state["dates"] = phrase
         state["guests"] = guests
         state["district"] = district
-        return [calendar_line], None, state, False
+        return [calendar_line], offer_pick_buttons(avail_names), state, False
 
     if said_district and not dates:
         state = _craft_state(heard, step="await_dates", path="smart:rule/funnel-district")
@@ -2697,7 +2705,7 @@ def _funnel_slot_reply(
             state["dates"] = phrase
             state["guests"] = guests
             state["district"] = district
-            return [calendar_line], None, state, False
+            return [calendar_line], offer_pick_buttons(avail_names), state, False
     return None
 
 
@@ -3143,9 +3151,10 @@ def _craft_early_raw(
                 ctx = dict(state.get("context") or {})
                 ctx["pets"] = pet[1]
                 state["context"] = ctx
+            btns = BUTTONS.get(ask) if ask else offer_pick_buttons(avail_names)
             return (
                 [line],
-                BUTTONS.get(ask) if ask else None,
+                btns,
                 state,
                 False,
             )
@@ -4312,7 +4321,7 @@ async def smart_reply(
                 foot = _next_question("returning", slots)
                 q_folded = bool(foot)
             elif ask_l0 == "pick":
-                foot = "Если подходит, напишите номер (1–3) или название."
+                foot = "Если подходит — нажмите кнопку или напишите номер / название."
             if calendar_checked:
                 foot = (
                     f"{foot} Свободны по календарю на эти даты."
@@ -4464,6 +4473,14 @@ async def smart_reply(
         ctx["tl_shown"] = shown
         updates["context"] = ctx
     buttons = _buttons_for(step, ask_next)
+    pick_names = list(tl_card_names or offered_names or [])
+    ask_l_btn = (ask_next or "").strip().lower()
+    if pick_names and ask_l_btn in ("", "pick", "returning", "stay", "none"):
+        # только что показали варианты — кнопки выбора важнее «были/впервые»
+        if any(
+            re.search(r"(?i)свободн|календар|₽|http|1\)|«", m or "") for m in msgs
+        ) or bool(tl_card_names):
+            buttons = offer_pick_buttons(pick_names) or buttons
     logger.info(
         "smart ok via=%s intent=%s step=%s offers=%s path=smart:%s",
         via,

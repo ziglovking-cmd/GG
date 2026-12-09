@@ -20,6 +20,9 @@ def test_parse_picks() -> None:
     assert parse_offer_pick("беру 2") == 2
     assert parse_offer_pick("первый") == 1
     assert parse_offer_pick("привет") is None
+    assert parse_offer_pick("1. Шир") == 1
+    assert parse_offer_pick("5. Матисс") == 5
+    assert parse_offer_pick("10") == 10
     # выбор ≠ просьба каталога
     assert wants_variants("3 вариант мне подходит") is False
     assert wants_variants("1 меня устраивает") is False
@@ -28,6 +31,19 @@ def test_parse_picks() -> None:
     assert wants_variants("можно сначала варианты") is True
     assert wants_variants("покажите варианты") is True
     assert wants_variants("скиньте варианты") is True
+
+
+def test_offer_pick_buttons() -> None:
+    from bot.engine import offer_pick_buttons
+
+    btns = offer_pick_buttons(["Шир", "Матисс", "Феррари"])
+    assert btns == [
+        ("1. Шир", "pick_1"),
+        ("2. Матисс", "pick_2"),
+        ("3. Феррари", "pick_3"),
+    ]
+    assert offer_pick_buttons([]) is None
+    assert len(offer_pick_buttons([f"A{i}" for i in range(20)]) or []) == 8
 
 
 def test_hello_not_howareyou() -> None:

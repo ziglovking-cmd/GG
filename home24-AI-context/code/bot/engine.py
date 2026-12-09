@@ -47,6 +47,24 @@ BUTTONS = {
     ],
 }
 
+
+def offer_pick_buttons(
+    names: list[str] | None,
+    *,
+    limit: int = 8,
+) -> list[tuple[str, str]] | None:
+    """Кнопки выбора квартиры: «1. Шир» → гость жмёт, приходит тот же текст."""
+    clean = [str(n).strip() for n in (names or []) if str(n).strip()]
+    if not clean:
+        return None
+    out: list[tuple[str, str]] = []
+    for i, name in enumerate(clean[: max(1, limit)], 1):
+        label = f"{i}. {name}"
+        if len(label) > 64:
+            label = label[:61] + "…"
+        out.append((label, f"pick_{i}"))
+    return out
+
 CALLBACK_MAP = {
     "looking": "looking",
     "browsing": "browsing",

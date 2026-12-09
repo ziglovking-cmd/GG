@@ -19,25 +19,25 @@ _BOT_SENDING: dict[str, int] = {}
 
 
 def mark_bot_outbound(chat_id: Any, msg_id: int = 0, *, ttl: float = 60.0) -> None:
-    [REDACTED]
+    key = str(chat_id)
     _BOT_UNTIL[key] = time.time() + ttl
     if msg_id:
         _BOT_MSG_IDS.setdefault(key, set()).add(int(msg_id))
 
 
 def begin_bot_send(chat_id: Any) -> None:
-    [REDACTED]
+    key = str(chat_id)
     _BOT_SENDING[key] = _BOT_SENDING.get(key, 0) + 1
     mark_bot_outbound(key, 0, ttl=90.0)
 
 
 def end_bot_send(chat_id: Any) -> None:
-    [REDACTED]
+    key = str(chat_id)
     _BOT_SENDING[key] = max(0, _BOT_SENDING.get(key, 0) - 1)
 
 
 def was_bot_outbound(chat_id: Any, msg_id: int | None = None) -> bool:
-    [REDACTED]
+    key = str(chat_id)
     if _BOT_SENDING.get(key, 0) > 0:
         return True
     until = _BOT_UNTIL.get(key, 0.0)
@@ -97,13 +97,19 @@ def flatten_msgs(texts: list[str], *, max_msgs: int = 3) -> list[str]:
 def _buttons(pairs: list[tuple[str, str]] | None):
     if not pairs:
         return None
-    # resize только на первой кнопке (Telethon)
+    # выбор квартиры «1. Шир» — по 2 в ряд, остальные кнопки как раньше по одной
+    pick_like = all(re.match(r"^\d+\.\s", (text or "").strip()) for text, _ in pairs)
+    cols = 2 if pick_like and len(pairs) > 2 else 1
     rows = []
+    row: list = []
     for i, (text, _) in enumerate(pairs):
-        if i == 0:
-            rows.append([Button.text(text, resize=True)])
-        else:
-            rows.append([Button.text(text)])
+        btn = Button.text(text, resize=True) if i == 0 else Button.text(text)
+        row.append(btn)
+        if len(row) >= cols:
+            rows.append(row)
+            row = []
+    if row:
+        rows.append(row)
     return rows
 
 
@@ -169,7 +175,7 @@ async def human_send(
     msgs = consolidate_outbound(texts, max_msgs=max_msgs)
     if not msgs:
         return
-    chat_[REDACTED] "user_id", None) or getattr(entity, "id", None) or entity)
+    chat_key = str(getattr(entity, "user_id", None) or getattr(entity, "id", None) or entity)
     begin_bot_send(chat_key)
     try:
         for i, text in enumerate(msgs):

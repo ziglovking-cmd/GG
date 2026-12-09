@@ -136,6 +136,9 @@ _ALLOWED_STEPS = {
     "await_district",
     "await_returning",
     "await_favorite",
+    "await_comfort",
+    "await_docs",
+    "await_booking_confirm",
     "browsing",
     "bonus",
     "done",
@@ -763,6 +766,29 @@ async def reply(
         )
         step = str(updates.get("step") or step0)
         return _guarantee(msgs, buttons, updates, esc, step, history=history)
+    # «нет» на docs/comfort/сверку — не глобальный отказ от переписки
+    if is_refusal(text) and not is_stop_request(text):
+        try:
+            from bot.smart import (
+                _booking_confirm_reply,
+                _comfort_extras_reply,
+                _docs_reply,
+            )
+
+            got = (
+                _docs_reply(sess, text, history)
+                or _comfort_extras_reply(sess, text, history)
+                or _booking_confirm_reply(sess, text)
+            )
+            if got and got[0]:
+                msgs, buttons, updates, esc = got
+                ctx = dict(updates.get("context") or {})
+                ctx.setdefault("reply_path", "smart:rule/booking-phase")
+                updates["context"] = ctx
+                step = str(updates.get("step") or step0)
+                return _guarantee(msgs, buttons, updates, esc, step, history=history)
+        except Exception:
+            logger.exception("booking-phase refusal")
     if is_stop_request(text) or is_refusal(text):
         msgs, buttons, updates, esc = await _reply_core(
             settings, engine, sess, text, history

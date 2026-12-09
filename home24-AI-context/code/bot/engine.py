@@ -1416,14 +1416,14 @@ class Engine:
         if step == "await_comfort":
             from bot.smart import _comfort_extras_reply
 
-            got = _comfort_extras_reply(sess, text)
+            got = _comfort_extras_reply(sess, text, None)
             if got:
                 return got
 
         if step == "await_docs":
             from bot.smart import _docs_reply
 
-            got = _docs_reply(sess, text)
+            got = _docs_reply(sess, text, None)
             if got:
                 return got
 

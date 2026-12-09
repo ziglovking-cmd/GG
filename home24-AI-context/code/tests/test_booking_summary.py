@@ -91,6 +91,37 @@ def test_docs_no_in_summary() -> None:
     assert "нет" in "\n".join(msgs).lower()
 
 
+def test_docs_no_recovers_when_step_stripped() -> None:
+    """Если await_docs не сохранился, «Нет» по последней реплике бота → сверка."""
+    sess = _sess(
+        step="await_returning",
+        context={"comfort_asked": True, "prefs": "доп. для комфорта: зарядка"},
+    )
+    hist = [{"role": "bot", "text": "Нужны ли отчётные документы?"}]
+    msgs, _, upd, esc = _docs_reply(sess, "Нет", hist)  # type: ignore[misc]
+    assert esc is False
+    assert upd.get("step") == "await_booking_confirm"
+    assert (upd.get("context") or {}).get("report_docs") == "нет"
+    assert "сверим" in "\n".join(msgs).lower() or "верно" in "\n".join(msgs).lower()
+
+
+def test_booking_phase_steps_are_known() -> None:
+    import ast
+    from pathlib import Path
+
+    src = Path(__file__).resolve().parents[1] / "bot" / "main.py"
+    tree = ast.parse(src.read_text(encoding="utf-8"))
+    found: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign):
+            for t in node.targets:
+                if isinstance(t, ast.Name) and t.id == "known" and isinstance(node.value, ast.Set):
+                    for elt in node.value.elts:
+                        if isinstance(elt, ast.Constant) and isinstance(elt.value, str):
+                            found.add(elt.value)
+    assert {"await_comfort", "await_docs", "await_booking_confirm"} <= found
+
+
 def test_booking_confirm_yes_hands_off() -> None:
     sess = _sess(
         step="await_booking_confirm",

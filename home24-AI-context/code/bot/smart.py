@@ -2211,18 +2211,43 @@ def _booking_summary_state(
     return msgs, None, state, False
 
 
+def _bot_asked_comfort(history: list[dict[str, Any]] | None) -> bool:
+    last = _last_bot_text(history)
+    return bool(
+        re.search(
+            r"(?i)комфортн|доп(?:олнительн)?\.?\s*удоб|лёд|лед|удлинител|зарядк|полотенц",
+            last or "",
+        )
+    )
+
+
+def _bot_asked_docs(history: list[dict[str, Any]] | None) -> bool:
+    last = _last_bot_text(history)
+    return bool(re.search(r"(?i)отч[её]тн\w*\s+документ|нужны ли отч", last or ""))
+
+
 def _comfort_extras_reply(
-    sess: dict[str, Any], raw: str
+    sess: dict[str, Any],
+    raw: str,
+    history: list[dict[str, Any]] | None = None,
 ) -> tuple[list[str], None, dict[str, Any], bool] | None:
     """Ответ на вопрос про доп. удобства → спросить про отчётные документы."""
-    if str(sess.get("step") or "") != "await_comfort":
+    step = str(sess.get("step") or "")
+    ctx = dict(sess.get("context") or {})
+    fav = str(sess.get("favorite") or "").strip()
+    in_phase = step == "await_comfort" or (
+        bool(fav)
+        and bool(ctx.get("comfort_asked"))
+        and not ctx.get("report_docs")
+        and step not in ("await_docs", "await_booking_confirm", "handed_off", "done")
+        and _bot_asked_comfort(history)
+    )
+    if not in_phase:
         return None
     from bot.engine import is_refusal
     from bot.phrases import REPORT_DOCS_ASK
 
-    fav = str(sess.get("favorite") or "").strip()
     low = (raw or "").strip()
-    ctx = dict(sess.get("context") or {})
     if _COMFORT_NO_RE.match(low) or is_refusal(low):
         note = "доп. удобства не нужны"
         ack = "Хорошо)"
@@ -2244,16 +2269,27 @@ def _comfort_extras_reply(
 
 
 def _docs_reply(
-    sess: dict[str, Any], raw: str
+    sess: dict[str, Any],
+    raw: str,
+    history: list[dict[str, Any]] | None = None,
 ) -> tuple[list[str], None, dict[str, Any], bool] | None:
     """Нужны ли отчётные документы → итог для сверки."""
-    if str(sess.get("step") or "") != "await_docs":
+    step = str(sess.get("step") or "")
+    ctx = dict(sess.get("context") or {})
+    fav = str(sess.get("favorite") or "").strip()
+    in_phase = step == "await_docs" or (
+        bool(fav)
+        and bool(ctx.get("comfort_asked"))
+        and not ctx.get("report_docs")
+        and step not in ("await_booking_confirm", "handed_off", "done")
+        and _bot_asked_docs(history)
+    )
+    if not in_phase:
         return None
     from bot.engine import is_refusal
     from bot.phrases import is_consent
 
     low = (raw or "").strip()
-    ctx = dict(sess.get("context") or {})
     if is_consent(low) or re.match(
         r"(?i)^\s*(да|нужны|нужен|нужно|пожалуйста|сделайте|давайте)\b", low
     ):
@@ -2454,6 +2490,14 @@ def _craft_early_ai_safety(
     confirmed = _booking_confirm_reply(sess, raw)
     if confirmed:
         return confirmed
+
+    comfort = _comfort_extras_reply(sess, raw, history)
+    if comfort:
+        return comfort
+
+    docs = _docs_reply(sess, raw, history)
+    if docs:
+        return docs
 
     picked = _tl_pick_reply(sess, raw, history)
     if picked:

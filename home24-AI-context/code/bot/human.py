@@ -37,6 +37,7 @@ def end_bot_send(chat_id: Any) -> None:
 
 
 def was_bot_outbound(chat_id: Any, msg_id: int | None = None) -> bool:
+    """True для исходящих бота (панель/human_send), чтобы не ставить handed_off."""
     key = str(chat_id)
     if _BOT_SENDING.get(key, 0) > 0:
         return True
@@ -45,9 +46,14 @@ def was_bot_outbound(chat_id: Any, msg_id: int | None = None) -> bool:
         _BOT_MSG_IDS.pop(key, None)
         _BOT_UNTIL.pop(key, None)
         return False
+    if not until and not _BOT_MSG_IDS.get(key):
+        return False
     ids = _BOT_MSG_IDS.get(key) or set()
-    if msg_id is not None:
-        return int(msg_id) in ids
+    # id ещё не успели пометить, но TTL окна send активен — всё равно бот
+    if msg_id is not None and int(msg_id) in ids:
+        return True
+    if until and time.time() <= until:
+        return True
     return bool(ids)
 
 

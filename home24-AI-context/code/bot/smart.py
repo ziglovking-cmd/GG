@@ -2574,6 +2574,45 @@ def _craft_early_ai_safety(
     step_now = str(sess.get("step") or "await_intent")
     paused = bool((sess.get("context") or {}).get("funnel_paused")) or step_now == "done"
 
+    # «Мы подумали» / «давайте забронируем» после паузы — снова в воронку, без LLM
+    _resume_pause = bool(
+        paused
+        and not guest_wants_pause(raw)
+        and re.search(
+            r"(?i)(?:^|\b)(?:мы\s+)?(?:уже\s+)?подумал\w*|"
+            r"давайте\s+(?:за)?брон|хотим\s+(?:за)?брон|(?:за)?бронир|"
+            r"готов[аы]?\s*(?:брон|смотр|заезд)?|продолж|"
+            r"ищу|нужна\s+квартир|подбер|свободн",
+            raw,
+        )
+    )
+    if _resume_pause:
+        heard = dict(sess)
+        ctx = dict(heard.get("context") or {})
+        ctx.pop("funnel_paused", None)
+        heard["context"] = ctx
+        if dates_hint and dates_hint != "ещё не определились":
+            heard["dates"] = dates_hint
+        if parse_guests(raw):
+            heard["guests"] = parse_guests(raw)
+        if parse_district(raw):
+            heard["district"] = parse_district(raw)
+        line, step, ask = _status_line(heard)
+        if not str(heard.get("dates") or "").strip() or not _dates_ready(str(heard.get("dates") or "")):
+            line = "Хорошо) Подскажите удобные даты — подберу квартиру?"
+            step, ask = "await_dates", "dates"
+        state = _craft_state(
+            heard,
+            step=step,
+            path="smart:rule/pause-resume",
+            ctx_extra={"funnel_paused": False},
+        )
+        # явно снять паузу
+        ctx2 = dict(state.get("context") or {})
+        ctx2["funnel_paused"] = False
+        state["context"] = ctx2
+        return [line], BUTTONS.get(ask) if ask else None, state, False
+
     # уже закрыли / пауза — не открывать районы снова (кроме явного поиска)
     if paused and guest_wants_pause(raw):
         return (
@@ -2673,7 +2712,8 @@ def _craft_early_ai_safety(
 
     # явные слоты / «есть свободные?» — детерминированная воронка, даже в AI-only
     if paused and not re.search(
-        r"(?i)ищу|нужна\s+квартир|подбер|свободн|заезд|с\s+\d|на\s+\d",
+        r"(?i)ищу|нужна\s+квартир|подбер|свободн|заезд|с\s+\d|на\s+\d|"
+        r"подумал|(?:за)?брон|готов|продолж",
         raw,
     ):
         return (

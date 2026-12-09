@@ -1382,6 +1382,22 @@ async def run_manager(
                     safe = ["Варианты выше. Напишите номер или название."]
                 else:
                     safe = ["Напишите даты, район и сколько вас — подберу свободные."]
+            elif re.search(
+                r"(?i)подум|посовет|обсуд|позже\s*напиш|напишу\s*позже|не\s+нужн|"
+                r"пока\s+не\s+надо|сами\s+напиш",
+                guest_ask,
+            ):
+                from bot.engine import deferral_line
+                from bot.phrases import LATER_LINE
+
+                safe = [deferral_line(guest_ask) if re.search(r"(?i)подум|посовет|обсуд", guest_ask) else LATER_LINE]
+            elif re.search(r"(?i)подумал|(?:за)?бронир|давайте\s+брон|готов", guest_ask):
+                if not str(sess.get("dates") or "").strip():
+                    safe = ["Хорошо) Подскажите удобные даты — подберу квартиру?"]
+                elif not str(sess.get("guests") or "").strip():
+                    safe = ["Сколько вас будет?"]
+                else:
+                    safe = ["Напишите район — сверю свободные под вас."]
             else:
                 logger.info("skip echo reply chat=%s", chat_id)
                 return

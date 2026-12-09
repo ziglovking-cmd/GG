@@ -13,8 +13,51 @@ os.environ.pop("HOME24_FORCE_SCRIPT", None)
 
 from bot.config import get_settings
 from bot.engine import Engine, guest_wants_pause, is_deferral, is_refusal
-from bot.phrases import is_thanks
+from bot.phrases import is_later_think, is_thanks
 from bot.smart import _next_question
+
+
+def test_poka_podumaem_defers_not_silent() -> None:
+    os.environ["SMART_AI_ONLY"] = "1"
+    try:
+        from bot.smart import _craft_early_raw
+
+        assert is_deferral("Пока подумаем")
+        assert is_later_think("Пока подумаем")
+        assert not is_deferral("Мы подумали")
+        assert not is_later_think("Мы подумали")
+
+        sess = {
+            "step": "await_dates",
+            "name": "Ия",
+            "context": {"outreach": True, "offer_told": "events", "greeted": True},
+        }
+        got = _craft_early_raw(sess, "Пока подумаем", [])
+        assert got is not None
+        msgs, _b, state, _e = got
+        blob = "\n".join(msgs).lower()
+        assert msgs and ("подума" in blob or "надумаете" in blob or "напишите" in blob)
+        assert "•" not in blob
+        assert (state.get("context") or {}).get("funnel_paused") is True
+        assert "deferral" in ((state.get("context") or {}).get("reply_path") or "")
+
+        paused = {
+            **sess,
+            "context": {**(sess["context"]), "funnel_paused": True},
+        }
+        got2 = _craft_early_raw(paused, "Мы подумали", [])
+        assert got2 is not None
+        msgs2, _b2, state2, _e2 = got2
+        assert "дат" in "\n".join(msgs2).lower()
+        assert (state2.get("context") or {}).get("funnel_paused") is False
+        assert "pause-resume" in ((state2.get("context") or {}).get("reply_path") or "")
+
+        got3 = _craft_early_raw(paused, "Давайте забронируем", [])
+        assert got3 is not None
+        assert "дат" in "\n".join(got3[0]).lower()
+        assert (got3[2].get("context") or {}).get("funnel_paused") is False
+    finally:
+        os.environ.pop("SMART_AI_ONLY", None)
 
 
 def test_ne_nuzhna_not_false_positive_mne_nuzhna() -> None:
@@ -184,6 +227,7 @@ def test_llm_pause_guard_strips_district_ask() -> None:
 
 
 if __name__ == "__main__":
+    test_poka_podumaem_defers_not_silent()
     test_ne_nuzhna_not_false_positive_mne_nuzhna()
     test_ask_next_none_does_not_auto_funnel()
     test_engine_soft_close_matrix_no_district_bullets()

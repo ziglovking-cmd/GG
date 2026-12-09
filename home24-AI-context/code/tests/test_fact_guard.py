@@ -29,7 +29,7 @@ def test_global_pets_deny_fixed():
     issues = audit_message(bad)
     assert "pets_global_deny" in issues
     fixed = repair_message(bad, issues)
-    assert "не во всех" in fixed.lower() or SAFE_PETS[:20] in fixed
+    assert "во всех" in fixed.lower() or SAFE_PETS[:20] in fixed or "500" in fixed
 
 
 def test_unknown_flat_renamed():

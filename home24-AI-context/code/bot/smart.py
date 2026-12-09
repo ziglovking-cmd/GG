@@ -517,9 +517,8 @@ def _slot_summary_line(
 
 
 PETS_EARLY_LINE = (
-    "С питомцами можно не во всех квартирах. "
-    "В карточке будет пометка, где можно и какая доплата. "
-    "Напишите даты и район — подберу подходящие."
+    "С питомцами можно во всех квартирах, доплата обычно 500 ₽/сутки "
+    "(Эверест и Олимп — 1 500). Напишите даты и район — подберу."
 )
 
 _GUIDE_INTENT_RE = re.compile(
@@ -1229,9 +1228,9 @@ def _status_line(heard: dict[str, Any], *, ask: str | None = None) -> tuple[str,
     if dates and dates != "ещё не определились":
         bits.append(dates[:1].upper() + dates[1:])
     if "собак" in pet:
-        bits.append("с собакой — зависит от квартиры")
+        bits.append("с собакой — доплата обычно 500 ₽/сутки")
     elif pet:
-        bits.append("с животными — зависит от квартиры")
+        bits.append("с животными — доплата обычно 500 ₽/сутки")
     ask = ask or _open_ask(heard)
     q = _next_question(ask, heard) or ""
     step = _ask_step(ask, str(heard.get("step") or "await_returning"))
@@ -1814,8 +1813,8 @@ def _bundle_reply(
         line = f"{line}, {_guest_phrase(guests, raw)}"
     if pet:
         line = (
-            f"{line}, с {pet[0]} можно, но зависит от квартиры — "
-            f"отмечу в списке свободных."
+            f"{line}, с {pet[0]} можно, доплата обычно 500 ₽/сутки "
+            f"(Эверест и Олимп — 1 500)."
         )
     else:
         line = f"{line}."
@@ -2938,15 +2937,15 @@ def _craft_early_raw(
             pet = str((heard.get("context") or {}).get("pets") or "")
             if "собак" in pet:
                 pet_bit = (
-                    " С собакой можно, но зависит от квартиры — отмечу в списке свободных."
+                    " С собакой можно, доплата обычно 500 ₽/сутки (Эверест и Олимп — 1 500)."
                 )
             elif "кошк" in pet:
                 pet_bit = (
-                    " С кошкой можно, но зависит от квартиры — отмечу в списке свободных."
+                    " С кошкой можно, доплата обычно 500 ₽/сутки (Эверест и Олимп — 1 500)."
                 )
             elif pet:
                 pet_bit = (
-                    " С животными можно, но зависит от квартиры — отмечу в списке свободных."
+                    " С животными можно, доплата обычно 500 ₽/сутки (Эверест и Олимп — 1 500)."
                 )
             else:
                 pet_bit = ""
@@ -3280,7 +3279,10 @@ def _craft_early_raw(
             ctx["pets"] = pet[1]
             state["context"] = ctx
             if "животн" not in line.lower() and "питом" not in line.lower() and "собак" not in line.lower():
-                line = line.rstrip(".") + ". С животными можно, но зависит от квартиры — отмечу в списке."
+                line = (
+                    line.rstrip(".")
+                    + ". С животными можно, доплата обычно 500 ₽/сутки (Эверест и Олимп — 1 500)."
+                )
         return (
             [line],
             None,
@@ -3590,13 +3592,13 @@ def _craft_early_raw(
         if holiday == "ещё не определились":
             # «пока не знаем, с собакой можно?» — эхо «Ещё не определились» звучит как анкета
             line = (
-                f"С {pet_word} можно, но зависит от квартиры — "
-                f"после выбора района отмечу в списке свободных."
+                f"С {pet_word} можно во всех квартирах, доплата обычно 500 ₽/сутки "
+                f"(Эверест и Олимп — 1 500)."
             )
         else:
             line = (
-                f"{shown}, с {pet_word} можно, но зависит от квартиры — "
-                f"отмечу в списке свободных."
+                f"{shown}, с {pet_word} можно, доплата обычно 500 ₽/сутки "
+                f"(Эверест и Олимп — 1 500)."
             )
         guests_now = parse_guests(raw) or str(sess.get("guests") or "")
         buttons = None
@@ -3730,12 +3732,13 @@ def _craft_early_raw(
             head = ", ".join(b for b in bits if b)
             line = f"{head} — поняла."
             if said_pet and not (sess.get("context") or {}).get("offers"):
-                line += " С питомцами можно не во всех — отмечу в карточке."
+                line += " С питомцами можно, доплата обычно 500 ₽/сутки."
         else:
             line = ""
         if said_pet and not bits:
             line = (
-                f"С {said_pet[0]} можно, но зависит от квартиры — отмечу в списке свободных."
+                f"С {said_pet[0]} можно во всех квартирах, доплата обычно 500 ₽/сутки "
+                f"(Эверест и Олимп — 1 500)."
             )
         side = _side_fact(raw)
         if side and side.lower()[:24] not in line.lower():

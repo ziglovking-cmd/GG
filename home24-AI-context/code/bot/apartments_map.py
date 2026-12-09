@@ -184,20 +184,24 @@ def link_for(name: str) -> str:
 
 
 @lru_cache(maxsize=4)
+@lru_cache(maxsize=4)
 def load_pets(path: str = "") -> tuple[frozenset[str], frozenset[str], int, int]:
-    """(можно, доплата_1500, fee_обычная, fee_особая) из раздела «Питомцы» script.md."""
+    """(можно, доплата_1500, fee_обычная, fee_особая) из раздела «Питомцы» script.md.
+
+    Если в разделе «во всех квартирах» / «можно везде» — в allowed лежит «*».
+    """
     p = Path(path or os.getenv("SCRIPT_PATH") or "script.md")
     if not p.is_absolute():
         p = ROOT / p
     try:
         text = p.read_text(encoding="utf-8")
     except OSError:
-        return frozenset(), frozenset(), 500, 1500
+        return frozenset({"*"}), frozenset({"эверест", "олимп"}), 500, 1500
     start = text.find("\nПитомцы (")
     if start == -1:
         start = text.find("\nПитомцы:")
     if start == -1:
-        return frozenset(), frozenset(), 500, 1500
+        return frozenset({"*"}), frozenset({"эверест", "олимп"}), 500, 1500
     end = text.find("\nСсылки на квартиры:", start)
     chunk = text[start : end if end != -1 else len(text)]
     allowed: set[str] = set()
@@ -210,6 +214,12 @@ def load_pets(path: str = "") -> tuple[frozenset[str], frozenset[str], int, int]
     m_sp = re.search(r"(?i)эверест.*?(\d[\d\s]*)\s*₽", chunk)
     if m_sp:
         fee_special = int(re.sub(r"\s+", "", m_sp.group(1)))
+    everywhere = bool(
+        re.search(
+            r"(?i)можно\s+во\s+всех\s+квартир|во\s+всех\s+квартир|можно\s+везде|везде\s+можно",
+            chunk,
+        )
+    )
     section = ""
     for line in chunk.splitlines():
         low = line.strip().lower()
@@ -222,6 +232,9 @@ def load_pets(path: str = "") -> tuple[frozenset[str], frozenset[str], int, int]
         if not line.strip().startswith("- "):
             continue
         names = line.strip()[2:]
+        if section == "ok" and re.search(r"(?i)во\s+всех\s+квартир|везде", names):
+            everywhere = True
+            continue
         for name in re.split(r",\s*", names):
             key = _key(name)
             if not key:
@@ -231,6 +244,8 @@ def load_pets(path: str = "") -> tuple[frozenset[str], frozenset[str], int, int]
             elif section == "fee1500":
                 fee1500.add(key)
                 allowed.add(key)
+    if everywhere:
+        allowed = {"*"}
     return frozenset(allowed), frozenset(fee1500), fee_default, fee_special
 
 
@@ -310,13 +325,15 @@ def resolve_apartment_title(text: str, *, offers: list[str] | None = None) -> st
 def allows_pets(title: str) -> bool:
     """Можно ли с животными в этой квартире (по таблице /pets)."""
     allowed, _fee1500, _d, _s = load_pets()
+    if "*" in allowed:
+        return True
     return _pet_name_match(title, allowed)
 
 
 def pets_fee_rub(title: str) -> int | None:
     """Доплата за животных ₽/сутки или None, если нельзя."""
     allowed, fee1500, fee_default, fee_special = load_pets()
-    if not _pet_name_match(title, allowed):
+    if "*" not in allowed and not _pet_name_match(title, allowed):
         return None
     if _pet_name_match(title, fee1500):
         return fee_special

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Питомцы из таблицы /pets: пометки и доплата в карточках."""
+"""Питомцы: сейчас можно во всех квартирах, доплата из script.md."""
 
 from __future__ import annotations
 
@@ -11,25 +11,28 @@ def setup_function() -> None:
     load_pets.cache_clear()
 
 
-def test_pets_flags_and_fees() -> None:
+def test_pets_everywhere_and_fees() -> None:
+    allowed, fee1500, fee_default, fee_special = load_pets()
+    assert "*" in allowed
+    assert fee_default == 500
+    assert fee_special == 1500
     assert allows_pets("Эльбрус") is True
     assert allows_pets("Сойка") is True
-    assert allows_pets("Дзен") is True
-    assert allows_pets("Эверест") is True
-    assert allows_pets("Олимп") is True
-    assert allows_pets("Чехов") is False
-    assert allows_pets("Малевич") is False
+    assert allows_pets("Чехов") is True
+    assert allows_pets("Малевич") is True
+    assert allows_pets("Фрейя") is True
+    assert allows_pets("Дарк Блю") is True
     assert pets_fee_rub("Эльбрус") == 500
+    assert pets_fee_rub("Фрейя") == 500
     assert pets_fee_rub("Олимп") == 1500
     assert pets_fee_rub("Эверест") == 1500
-    assert pets_fee_rub("Чехов") is None
     note = pets_note("Сойка")
     assert "можно с животными" in note
     assert "500" in note
     assert "1500" in pets_note("Олимп") or "1\u00a0500" in pets_note("Олимп")
 
 
-def test_calendar_cards_mark_pets() -> None:
+def test_calendar_cards_mark_pets_everywhere() -> None:
     from datetime import date
 
     mk = lambda i, n, p: Stay(
@@ -53,21 +56,16 @@ def test_calendar_cards_mark_pets() -> None:
     finally:
         set_search_hook(None)
     assert "Эльбрус" in text
+    assert "Чехов" in text
     assert "можно с животными" in text
     assert "500" in text
-    # Чехов без пометки про животных
-    assert re_search_chekhov_no_pets(text)
-    assert "Олимп" in text
-    assert "1\u00a0500" in text or "1500" in text
-
-
-def re_search_chekhov_no_pets(text: str) -> bool:
+    # Чехов тоже с пометкой — политика «везде можно»
     import re
 
     m = re.search(r"«Чехов»([^\n]*)", text)
-    if not m:
-        return True
-    return "можно с животными" not in m.group(1)
+    assert m and "можно с животными" in m.group(1)
+    assert "Олимп" in text
+    assert "1\u00a0500" in text or "1500" in text
 
 
 def test_site_links_not_replaced_by_guides() -> None:
@@ -81,8 +79,9 @@ def test_site_links_not_replaced_by_guides() -> None:
     assert "sslip.io" in load_guides()["дягилев"]
 
 
-def test_center_card_marks_dyagilev_pets() -> None:
+def test_center_card_marks_all_pets() -> None:
     from datetime import date
+    import re
 
     mk = lambda i, n, p: Stay(
         room_id=str(i), title=n, address="x", price_night=p, price_total=p * 4, available=1
@@ -101,12 +100,8 @@ def test_center_card_marks_dyagilev_pets() -> None:
     assert "Дягилев" in text
     assert "можно с животными" in text
     assert "500" in text
-    assert re_search_chekhov_no_pets(text.replace("Шаляпин", "Чехов").replace("«Шаляпин»", "«Чехов»"))
-    # у Шаляпина в первой строке карточки нет пометки про животных
-    import re
-
     m = re.search(r"«Шаляпин»([^\n]*)", text)
-    assert m and "можно с животными" not in m.group(1)
+    assert m and "можно с животными" in m.group(1)
 
 
 def test_pets_early_answer_wording() -> None:
@@ -114,15 +109,14 @@ def test_pets_early_answer_wording() -> None:
 
     out = _pets_answer("можно ли с собакой?", {})
     assert out == PETS_EARLY_LINE
-    assert "не во всех" in out.lower()
-    assert "доплата" in out.lower() or "карточк" in out.lower()
-    assert "уточню про стоимость" not in out.lower()
+    assert "во всех" in out.lower()
+    assert "500" in out
+    assert "не во всех" not in out.lower()
     with_offers = _pets_answer(
         "можно ли с собакой?",
         {},
         offers=["Эльбрус", "Чехов"],
     )
     assert "Эльбрус" in with_offers
-    assert "можно с животными" in with_offers
-    assert "Чехов" in with_offers
-    assert "Без животных" in with_offers
+    assert "можно с животными" in with_offers or "собак" in with_offers.lower()
+    assert "Без животных" not in with_offers

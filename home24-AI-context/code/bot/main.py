@@ -2524,9 +2524,13 @@ async def _run_outreach(
             await notify(f"Не отправил {phone}: {tip}")
             continue
 
-        gap = lim.spacing_delay_sec(queue_left=max(1, len(left) + 1))
-        if settings.outreach_delay and settings.outreach_delay > 0:
-            gap = max(gap, float(settings.outreach_delay))
+        # now/skip_window: короткая пауза (не растягивать 2 контакта на весь день)
+        if skip_window:
+            gap = max(float(settings.outreach_delay or 0), 5.0)
+        else:
+            gap = lim.spacing_delay_sec(queue_left=max(1, len(left) + 1))
+            if settings.outreach_delay and settings.outreach_delay > 0:
+                gap = max(gap, float(settings.outreach_delay))
         if left and await _sleep_interruptible(gap, mid):
             await notify("Рассылка остановлена.")
             break

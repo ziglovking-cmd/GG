@@ -2510,19 +2510,22 @@ def _craft_early_ai_safety(
     if waited:
         return waited
 
-    if re.match(
-        r"(?i)^\s*(спасибо|спс|пасиб\w*|благодар\w*)(\s*(большое|огромное|вам))*[.!)\s🙏🙂]*$",
-        raw,
-    ):
+    from bot.phrases import is_thanks
+
+    if is_thanks(raw):
         from bot import phrases as _P
 
+        step_keep = str(sess.get("step") or "await_intent")
+        if step_keep in ("done", "handed_off") or (sess.get("context") or {}).get("funnel_paused"):
+            step_keep = "done"
         return (
             [_P.pick(_P.THANKS, dict(sess), "thanks")],
             None,
             _craft_state(
                 sess,
-                step=str(sess.get("step") or "await_intent"),
+                step=step_keep,
                 path="smart:rule/thanks",
+                ctx_extra={"funnel_paused": True} if step_keep == "done" else None,
             ),
             False,
         )
@@ -2816,14 +2819,24 @@ def _craft_early_raw(
     if waited:
         return waited
 
-    # «Спасибо» — всегда короткое «Пожалуйста)», даже в середине comfort/docs (эталон)
-    if re.match(r"(?i)^\s*(спасибо|спс|пасиб\w*|благодар\w*)(\s*(большое|огромное|вам))*[.!)\s🙏🙂]*$", raw):
+    # «Спасибо» / «Супер спасибо» — всегда короткое «Пожалуйста)»
+    from bot.phrases import is_thanks
+
+    if is_thanks(raw):
         from bot import phrases as _P
 
+        step_keep = str(sess.get("step") or "await_intent")
+        if step_keep in ("done", "handed_off") or (sess.get("context") or {}).get("funnel_paused"):
+            step_keep = "done"
         return (
             [_P.pick(_P.THANKS, dict(sess), "thanks")],
             None,
-            _craft_state(sess, step=str(sess.get("step") or "await_intent"), path="smart:rule/thanks"),
+            _craft_state(
+                sess,
+                step=step_keep,
+                path="smart:rule/thanks",
+                ctx_extra={"funnel_paused": True} if step_keep == "done" else None,
+            ),
             False,
         )
 

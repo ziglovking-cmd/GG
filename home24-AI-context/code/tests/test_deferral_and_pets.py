@@ -52,6 +52,67 @@ def test_deferral_patterns() -> None:
         assert not is_deferral(t), t
     for t in ("пока не актуально", "спасибо, не надо", "уже не актуально"):
         assert is_refusal(t) and not is_deferral(t), t
+    for t in (
+        "не нужна",
+        "не нужны",
+        "квартира не нужна",
+        "Пока квартира не нужна если нужна будет напишем",
+    ):
+        assert is_refusal(t), t
+        assert not is_deferral(t), t
+
+
+def test_soft_close_not_district_on_apartment_not_needed() -> None:
+    from bot.config import get_settings
+    from bot.engine import Engine
+
+    eng = Engine(get_settings())
+    sess = {
+        "step": "await_intent",
+        "name": "Ия",
+        "returning_guest": "да",
+        "context": {
+            "outreach": True,
+            "offer": "bonus",
+            "offer_open": False,
+            "offer_told": "bonus",
+            "greeted": True,
+        },
+    }
+    msgs, _btns, upd, esc = eng.handle(
+        sess, "Пока квартира не нужна если нужна будет напишем"
+    )
+    assert esc is False
+    blob = "\n".join(msgs).lower()
+    assert "•" not in blob and "район" not in blob
+    assert "свободн" not in blob
+    assert upd.get("step") == "done"
+
+
+def test_super_thanks_after_close_no_district() -> None:
+    os.environ["SMART_AI_ONLY"] = "1"
+    try:
+        from bot.phrases import is_thanks
+        from bot.smart import _craft_early_raw
+
+        assert is_thanks("Супер спасибо")
+        assert is_thanks("Супер! Спасибо")
+        assert is_thanks("Спасибо!")
+        sess = {
+            "step": "done",
+            "name": "Ия",
+            "context": {"funnel_paused": True, "greeted": True},
+        }
+        got = _craft_early_raw(sess, "Супер спасибо", [])
+        assert got is not None
+        msgs, _b, state, _e = got
+        blob = "\n".join(msgs).lower()
+        assert "пожалуйста" in blob
+        assert "район" not in blob and "•" not in blob
+        assert (state.get("context") or {}).get("reply_path") == "smart:rule/thanks"
+        assert state.get("step") == "done"
+    finally:
+        os.environ.pop("SMART_AI_ONLY", None)
 
 
 def test_пока_думаем_not_calendar_place() -> None:
@@ -122,6 +183,8 @@ def test_deferral_line_offers() -> None:
 
 if __name__ == "__main__":
     test_deferral_patterns()
+    test_soft_close_not_district_on_apartment_not_needed()
+    test_super_thanks_after_close_no_district()
     test_пока_думаем_not_calendar_place()
     test_center_animals_keeps_dates()
     test_deferral_line_offers()

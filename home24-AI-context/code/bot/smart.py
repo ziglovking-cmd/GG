@@ -1043,10 +1043,30 @@ _EARLY_CHECKIN_RE = re.compile(
 _LATE_CHECKOUT_RE = re.compile(
     r"(?i)поздн(ий|ее)\s*выезд|после\s*12|(выехать|уехать)\s*(по)?позже|(по)?позже\s*(выех|уех)"
 )
-_EARLY_LATE_LINE = (
+_EARLY_CHECKIN_SHORT = "Ранний заезд иногда можно, если квартира свободна."
+_EARLY_CHECKIN_PICKED = (
+    "Ранний заезд иногда можно, если квартира свободна. "
+    "Напишите желаемое время — уточню."
+)
+_EARLY_LATE_SHORT = (
+    "Ранний заезд и поздний выезд иногда можно, если квартира свободна."
+)
+_EARLY_LATE_PICKED = (
     "Ранний заезд и поздний выезд иногда можно, если квартира свободна. "
     "Напишите желаемое время — уточню по выбранной квартире."
 )
+# совместимость со старыми тестами/импортами
+_EARLY_LATE_LINE = _EARLY_LATE_SHORT
+
+
+def _apartment_picked(sess: dict[str, Any] | None) -> bool:
+    """Квартира уже выбрана гостем (можно уточнять время заезда)."""
+    if not sess:
+        return False
+    if str(sess.get("favorite") or "").strip():
+        return True
+    ctx = sess.get("context") or {}
+    return bool(ctx.get("comfort_asked") or ctx.get("picked"))
 
 _NAIVE_FACTS: tuple[tuple[re.Pattern[str], str], ...] = (
     (
@@ -1091,7 +1111,7 @@ _NAIVE_FACTS: tuple[tuple[re.Pattern[str], str], ...] = (
     ),
     (
         _EARLY_CHECKIN_RE,
-        "Ранний заезд иногда можно, если квартира свободна. Напишите желаемое время — уточню.",
+        _EARLY_CHECKIN_SHORT,
     ),
     (
         _LATE_CHECKOUT_RE,
@@ -2541,6 +2561,30 @@ def _craft_early_ai_safety(
     if confirmed:
         return confirmed
 
+    # ранний заезд / поздний выезд — до comfort: без выбранной квартиры коротко
+    if _EARLY_CHECKIN_RE.search(raw) or _LATE_CHECKOUT_RE.search(raw):
+        picked_apt = _apartment_picked(sess)
+        if _EARLY_CHECKIN_RE.search(raw) and _LATE_CHECKOUT_RE.search(raw):
+            line = _EARLY_LATE_PICKED if picked_apt else _EARLY_LATE_SHORT
+        elif _EARLY_CHECKIN_RE.search(raw):
+            line = _EARLY_CHECKIN_PICKED if picked_apt else _EARLY_CHECKIN_SHORT
+        else:
+            line = (
+                "Поздний выезд иногда можно, если нет заезда следом. Напишите время — уточню по квартире."
+                if picked_apt
+                else "Поздний выезд иногда можно, если нет заезда следом."
+            )
+        return (
+            [line],
+            None,
+            _craft_state(
+                sess,
+                step=str(sess.get("step") or "await_intent"),
+                path="smart:rule/early-late",
+            ),
+            False,
+        )
+
     comfort = _comfort_extras_reply(sess, raw, history)
     if comfort:
         return comfort
@@ -3778,10 +3822,15 @@ def _craft_early_raw(
                     False,
                 )
     # ранний заезд + поздний выезд в одном вопросе — один ответ, без склейки двух фраз
+    # без выбранной квартиры — коротко, без «напишите время»
     if _EARLY_CHECKIN_RE.search(raw) and _LATE_CHECKOUT_RE.search(raw):
-        hits = [_EARLY_LATE_LINE]
+        hits = [
+            _EARLY_LATE_PICKED if _apartment_picked(sess) else _EARLY_LATE_SHORT
+        ]
     else:
         hits = [fact for rx, fact in _NAIVE_FACTS if rx.search(raw)]
+        if hits and hits[0] == _EARLY_CHECKIN_SHORT and _apartment_picked(sess):
+            hits = [_EARLY_CHECKIN_PICKED]
     # если в той же фразе гости/район (+даты уже есть) — не обрывать на «парковка», идём к слотам/карточкам
     # гости+питомец тоже: не клеить FAQ «сколько вас» поверх уже сказанного числа
     _filling = bool(parse_guests(raw) or parse_district(raw)) and (

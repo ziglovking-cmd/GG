@@ -70,14 +70,83 @@ def test_poka_ne_nuzhno_podumaem_wait_not_soft_close() -> None:
                 "offer_open": False,
             },
         }
-        got = _craft_early_raw(sess, "Пока не нужно,подумаем", [])
+        for text in (
+            "Пока не нужно,подумаем",
+            "Пока не надо,подумаем \n\nНапишем",
+            "Пока не надо, подумаем\n\nНапишем",
+        ):
+            got = _craft_early_raw(sess, text, [])
+            assert got is not None, text
+            msgs, _b, state, _e = got
+            blob = "\n".join(msgs).lower().replace("ё", "е")
+            assert "ждем вашего ответа" in blob, (text, blob)
+            assert "•" not in blob
+            assert "сайт:" not in blob
+            assert "deferral" in ((state.get("context") or {}).get("reply_path") or ""), text
+            assert (state.get("context") or {}).get("funnel_paused") is True
+    finally:
+        os.environ.pop("SMART_AI_ONLY", None)
+
+
+def test_thanks_i_vam_not_pause_hold() -> None:
+    os.environ["SMART_AI_ONLY"] = "1"
+    try:
+        from bot.phrases import is_thanks
+        from bot.smart import _craft_early_raw
+
+        assert is_thanks("Спасибо и вам!")
+        got = _craft_early_raw(
+            {
+                "step": "done",
+                "name": "Ия",
+                "context": {"funnel_paused": True, "greeted": True},
+            },
+            "Спасибо и вам!",
+            [],
+        )
         assert got is not None
-        msgs, _b, state, _e = got
-        blob = "\n".join(msgs).lower().replace("ё", "е")
-        assert "ждем вашего ответа" in blob
-        assert "•" not in blob
-        assert "сайт:" not in blob
-        assert "deferral" in ((state.get("context") or {}).get("reply_path") or "")
-        assert (state.get("context") or {}).get("funnel_paused") is True
+        assert "не за что" in "\n".join(got[0]).lower()
+        assert "thanks" in ((got[2].get("context") or {}).get("reply_path") or "")
+    finally:
+        os.environ.pop("SMART_AI_ONLY", None)
+
+
+def test_ai_reply_deferral_bypasses_engine_soft_close() -> None:
+    """is_refusal+подумаем не должно уходить в soft_close с сайтом/VK."""
+    import asyncio
+
+    os.environ["SMART_AI_ONLY"] = "1"
+    os.environ["USE_AI"] = "1"
+    try:
+        from bot.ai import reply
+        from bot.config import get_settings
+        from bot.engine import Engine
+
+        async def _run() -> None:
+            eng = Engine(get_settings())
+            sess = {
+                "step": "await_dates",
+                "name": "Ия",
+                "context": {
+                    "outreach": True,
+                    "offer_told": "events",
+                    "greeted": True,
+                    "offer_open": False,
+                },
+            }
+            msgs, _b, upd, _e = await reply(
+                get_settings(),
+                eng,
+                sess,
+                "Пока не надо,подумаем \n\nНапишем",
+                [],
+            )
+            blob = "\n".join(msgs).lower().replace("ё", "е")
+            assert "ждем вашего ответа" in blob, blob
+            assert "сайт:" not in blob
+            assert "home24.msk.ru" not in blob
+            assert "deferral" in ((upd.get("context") or {}).get("reply_path") or "")
+
+        asyncio.run(_run())
     finally:
         os.environ.pop("SMART_AI_ONLY", None)

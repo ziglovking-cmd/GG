@@ -14,6 +14,7 @@ from bot.engine import (
     BUTTONS,
     Engine,
     extract_notes,
+    is_deferral,
     is_refusal,
     is_stop_request,
     is_waiting_nudge,
@@ -789,7 +790,9 @@ async def reply(
                 return _guarantee(msgs, buttons, updates, esc, step, history=history)
         except Exception:
             logger.exception("booking-phase refusal")
-    if is_stop_request(text) or is_refusal(text):
+    # «пока не надо, подумаем» — is_refusal, но это пауза: не в engine soft_close,
+    # а в smart (deferral / «ждём вашего ответа»)
+    if is_stop_request(text) or (is_refusal(text) and not is_deferral(text)):
         msgs, buttons, updates, esc = await _reply_core(
             settings, engine, sess, text, history
         )
@@ -845,7 +848,7 @@ async def _reply_core(
         msgs, buttons, updates, esc = engine.handle(sess, text)
         return msgs, buttons, _strip_meta(updates), esc
 
-    if is_refusal(text):
+    if is_refusal(text) and not is_deferral(text):
         logger.info("script refusal")
         msgs, buttons, updates, esc = engine.handle(sess, text)
         return msgs, buttons, _strip_meta(updates), esc

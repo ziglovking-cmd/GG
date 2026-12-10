@@ -1373,6 +1373,14 @@ async def run_manager(
             # повторный запрос квартир/района — не молчим после антидубля
             guest_ask = (text or "").strip()
             if re.search(
+                r"(?i)(?:в\s+)?каких\s+район|какие\s+район|список\s+район|"
+                r"где\s+(?:у\s+вас\s+)?(?:есть\s+)?квартир|какие\s+у\s+вас\s+район",
+                guest_ask,
+            ):
+                from bot.phrases import district_choice_message
+
+                safe = [district_choice_message()]
+            elif re.search(
                 r"(?i)свободн|квартир|вариант|пришлите|покажите|центр|какие\s+есть",
                 guest_ask,
             ):

@@ -2612,11 +2612,37 @@ def _craft_early_ai_safety(
         )
 
     from bot.engine import deferral_line, guest_wants_pause, is_deferral, is_refusal
-    from bot.phrases import LATER_LINE, SOFT_CLOSE_LEAD, is_later_think, pick
+    from bot.phrases import LATER_LINE, SOFT_CLOSE_LEAD, district_choice_message, is_later_think, pick
 
     dates_hint = parse_dates(raw)
     step_now = str(sess.get("step") or "await_intent")
     paused = bool((sess.get("context") or {}).get("funnel_paused")) or step_now == "done"
+
+    # «В каких районах…?» — даже на паузе отвечаем списком, не «надумаете пишите»
+    _district_catalog_ask = bool(
+        re.search(
+            r"(?i)(?:в\s+)?каких\s+район|какие\s+район|список\s+район|"
+            r"где\s+(?:у\s+вас\s+)?(?:есть\s+)?квартир|"
+            r"в\s+каких\s+(?:местах|локац)|районы\s+(?:есть|у\s+вас)|"
+            r"какие\s+у\s+вас\s+район",
+            raw,
+        )
+    )
+    if _district_catalog_ask and not guest_wants_pause(raw):
+        heard = dict(sess)
+        ctx = dict(heard.get("context") or {})
+        ctx.pop("funnel_paused", None)
+        heard["context"] = ctx
+        state = _craft_state(
+            heard,
+            step="await_district",
+            path="smart:rule/districts-ask",
+            ctx_extra={"funnel_paused": False},
+        )
+        ctx2 = dict(state.get("context") or {})
+        ctx2["funnel_paused"] = False
+        state["context"] = ctx2
+        return [district_choice_message()], None, state, False
 
     # «Мы подумали» / «давайте забронируем» после паузы — снова в воронку, без LLM
     _resume_pause = bool(
@@ -2626,7 +2652,7 @@ def _craft_early_ai_safety(
             r"(?i)(?:^|\b)(?:мы\s+)?(?:уже\s+)?подумал\w*|"
             r"давайте\s+(?:за)?брон|хотим\s+(?:за)?брон|(?:за)?бронир|"
             r"готов[аы]?\s*(?:брон|смотр|заезд)?|продолж|"
-            r"ищу|нужна\s+квартир|подбер|свободн",
+            r"ищу|нужна\s+квартир|подбер|свободн|район",
             raw,
         )
     )
@@ -2692,7 +2718,8 @@ def _craft_early_ai_safety(
             and re.match(r"(?i)^\s*(нет|не|неа)[.!\s]*$", raw)
         )
     ):
-        if is_deferral(raw) and not is_refusal(raw):
+        # «пока не нужно, подумаем» — is_refusal+is_deferral; приоритет паузе, не soft-close
+        if is_deferral(raw):
             offers = (sess.get("context") or {}).get("offers") or []
             line = deferral_line(raw, has_offers=bool(offers))
             path = "smart:rule/deferral"
@@ -2766,7 +2793,7 @@ def _craft_early_ai_safety(
     # явные слоты / «есть свободные?» — детерминированная воронка, даже в AI-only
     if paused and not re.search(
         r"(?i)ищу|нужна\s+квартир|подбер|свободн|заезд|с\s+\d|на\s+\d|"
-        r"подумал|(?:за)?брон|готов|продолж",
+        r"подумал|(?:за)?брон|готов|продолж|район|где\s+.{0,24}квартир",
         raw,
     ):
         return (

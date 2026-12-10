@@ -311,15 +311,20 @@ def finalize_post_outreach_msgs(
             "smart:rule/wait",
             "smart:rule/thinking",
             "smart:rule/plans-later",
+            "smart:rule/deferral",
+            "smart:rule/pause-hold",
+            "smart:rule/soft-close",
+            "script:deferral",
         )
     ):
-        pass  # рассказ про предложение / ответ на вопрос — анкету следом не клеим (скрин 45, 10.11)
+        pass  # рассказ / пауза «подумаем» — анкету следом не клеим
     elif re.search(
-        r"(?i)как\s+(?:только\s+)?определитесь|как\s+появятся|как\s+надумаете|будем\s+ждать|"
+        r"(?i)как\s+(?:только\s+)?определитесь|как\s+появятся|как\s+надумаете|"
+        r"будем\s+ждать|жд[её]м\s+вашего\s+ответ|"
         r"напишите,\s+подберу|напишите,\s+когда|^[\s🙂😊👍]+$",
         "\n".join(safe),
     ):
-        pass  # бот только что сказал «напишите, когда определитесь» — вопрос следом противоречит
+        pass  # бот только что сказал «ждём» / «как определитесь» — вопрос следом противоречит
     elif step == "await_returning" and str(known.get("returning") or "").strip():
         pass
     elif step == "await_dates" and str(known.get("dates") or "").strip() not in ("", "ещё не определились"):

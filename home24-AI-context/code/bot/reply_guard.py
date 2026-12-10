@@ -325,7 +325,15 @@ def collapse_repeat_asks(msgs: list[str], previous: str = "") -> list[str]:
             if keep:
                 trimmed.append(" ".join(keep))
         out = trimmed or out
-    if dropped and out and not any("?" in m for m in out) and not is_closing("\n".join(out)):
+    blob_out = "\n".join(out)
+    # пауза «ждём ответа» — не догоняем снятым вопросом про даты/гостей
+    if (
+        dropped
+        and out
+        and not any("?" in m for m in out)
+        and not is_closing(blob_out)
+        and not re.search(r"(?i)жд[её]м\s+вашего\s+ответ|надумаете|на\s+связи", blob_out)
+    ):
         follow = follow_up_ask(dropped[-1], previous)
         if follow:
             out[-1] = f"{out[-1].rstrip()} {follow}"
@@ -352,7 +360,7 @@ _SHORT_ACK_RE = re.compile(
 )
 _CLOSING_RE = re.compile(
     r"(?i)как\s+(?:только\s+)?определитесь|как\s+появятся|(?:как\s+)?будете\s+готовы|как\s+надумаете|"
-    r"будем\s+ждать|если\s+что-то\s+планируете|"
+    r"будем\s+ждать|жд[её]м\s+вашего\s+ответ|если\s+что-то\s+планируете|"
     r"напишите,\s+(?:когда|подберу)|когда\s+будут\s+даты|больше\s+не\s+побеспокою|пишите\s+в\s+любое"
 )
 

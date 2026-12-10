@@ -28,6 +28,23 @@ def test_poka_ne_nuzhno_podumaem_is_deferral() -> None:
     assert is_refusal("квартира не нужна")
 
 
+def test_deferral_not_chased_with_dates_followup() -> None:
+    from bot.reply_guard import collapse_repeat_asks, is_closing
+
+    wait = "Хорошо, ждём вашего ответа."
+    assert is_closing(wait)
+    prev = (
+        "Если бронировать напрямую, начисляем баллы: 500 за регистрацию. "
+        "Подскажите удобные даты, подберу квартиру?"
+    )
+    # как после finalize, если ошибочно дописали даты:
+    got = collapse_repeat_asks([wait, "Подскажите удобные даты, подберу квартиру?"], prev)
+    blob = "\n".join(got).lower().replace("ё", "е")
+    assert "ждем вашего ответа" in blob
+    assert "заезд" not in blob
+    assert "?" not in blob
+
+
 def test_empty_safe_fallback_prefers_deferral_over_guests() -> None:
     """Слово «квартир» в отказе не должно давать fallback «сколько вас будет»."""
     import re

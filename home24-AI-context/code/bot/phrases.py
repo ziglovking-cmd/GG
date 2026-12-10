@@ -261,15 +261,26 @@ DISTRICT_LIST_GUEST: tuple[str, ...] = (
 )
 
 
+def _district_bullets() -> str:
+    return "\n".join(f"• {name}" for name in DISTRICT_LIST_GUEST)
+
+
 def district_choice_message() -> str:
     """Список районов из таблицы + просьба выбрать один."""
-    bullets = "\n".join(f"• {name}" for name in DISTRICT_LIST_GUEST)
     return (
         "У нас есть квартиры в таких районах:\n"
-        f"{bullets}\n"
+        f"{_district_bullets()}\n"
         "Выберите район и напишите, какой вам удобен. "
         "Я пришлю вам свободные квартиры в выбранном вами районе."
     )
+
+
+def deferral_wait_message(lead: str | None = None) -> str:
+    """«Подумаем» — коротко ждём, районы не шлём; если молчат — не догоняем."""
+    head = (lead or "Хорошо, ждём вашего ответа.").rstrip()
+    if not head.endswith((".", "!", ")", "…")):
+        head += "."
+    return head
 
 BROWSING_START: list[list[str]] = [
     ["Поняла) Скинуть пару квартир на будущее?"],
@@ -400,9 +411,8 @@ def booking_summary_message(sess: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 # «подумаю / позже» — не стоп-лист, мягко оставить дверь открытой
-LATER_LINE = (
-    "Хорошо, как надумаете — напишите, подберу квартиру)"
-)
+# «подумаю / позже» — коротко ждём, без списка районов
+LATER_LINE = deferral_wait_message("Хорошо, ждём вашего ответа.")
 
 # «подумаем / прдумаем / позже» — гости откладывают выбор
 _LATER_THINK_RE = re.compile(
@@ -827,6 +837,7 @@ def offer_reply(
     if is_later_think(raw) or is_offer_refusal(raw):
         ctx["offer_open"] = False
         ctx["perk"] = ""
+        ctx["funnel_paused"] = True  # ждём гостя, сами не догоняем
         sess["context"] = ctx
         if is_later_think(raw):
             return [LATER_LINE], _ctx(sess), "done"

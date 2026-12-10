@@ -266,20 +266,17 @@ def guest_wants_pause(text: str) -> bool:
 
 
 def deferral_line(text: str, *, has_offers: bool = False) -> str:
-    """Тёплая пауза без вопроса воронки."""
+    """Пауза «подумаем»: коротко ждём. Районы не шлём; если молчат — не догоняем."""
+    from bot.phrases import deferral_wait_message
+
     t = (text or "").lower()
     if re.search(r"посовет", t):
-        verb = "посоветуйтесь"
+        lead = "Хорошо, посоветуйтесь — ждём вашего ответа."
     elif re.search(r"обсуд", t):
-        verb = "обсудите"
+        lead = "Хорошо, обсудите — ждём вашего ответа."
     else:
-        verb = "подумайте"
-    if has_offers:
-        return (
-            f"Хорошо, {verb}! Если появятся вопросы или захотите забронировать — "
-            f"пишите, я на связи 🙂"
-        )
-    return f"Хорошо, {verb} — как будете готовы, напишите, подберу варианты)"
+        lead = "Хорошо, ждём вашего ответа."
+    return deferral_wait_message(lead)
 
 
 def parse_budget(text: str) -> str | None:

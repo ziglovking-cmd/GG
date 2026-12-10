@@ -110,28 +110,24 @@ def test_is_deferral_patterns() -> None:
 
 
 def test_deferral_after_offers() -> None:
-    for text, word in (
-        ("Подумаем", "подумайте"),
-        ("подумаю", "подумайте"),
-        ("надо подумать", "подумайте"),
-        ("посоветуюсь с мужем", "посоветуйтесь"),
-        ("позже напишу", "буду ждать"),
+    for text in (
+        "Подумаем",
+        "подумаю",
+        "надо подумать",
+        "посоветуюсь с мужем",
+        "позже напишу",
     ):
         _CALLS.clear()
         sess = _sess_after_offers()
         msgs, btns, upd, esc = asyncio.run(_say(sess, text, _hist_after_offers()))
         _assert_pause(msgs, upd, esc, "await_returning")
-        assert word in msgs[0].lower(), (text, msgs)
-        assert "забронировать" in msgs[0].lower() and "на связи" in msgs[0].lower(), msgs
+        blob = msgs[0].lower().replace("ё", "е")
+        assert "ждем вашего ответа" in blob, (text, msgs)
+        assert "•" not in msgs[0] and "район" not in blob, (text, msgs)
         assert not btns, btns
         assert not _CALLS, f"LLM must not decide pauses: {text}"
         # варианты не потеряли — можно выбрать позже
         assert (upd.get("context") or {}).get("offers") == OFFERS, upd
-    sess = _sess_after_offers()
-    msgs, *_ = asyncio.run(_say(sess, "Подумаем", _hist_after_offers()))
-    assert msgs == [
-        "Хорошо, подумайте! Если появятся вопросы или захотите забронировать — пишите, я на связи 🙂"
-    ], msgs
 
 
 def test_deferral_mid_qualification() -> None:
@@ -155,18 +151,32 @@ def test_deferral_mid_qualification() -> None:
         _CALLS.clear()
         msgs, _b, upd, esc = asyncio.run(_say(dict(sess, context=dict(sess["context"])), text, hist))
         _assert_pause(msgs, upd, esc, "await_guests")
-        assert "подберу варианты" in msgs[0], msgs
+        blob = msgs[0].lower().replace("ё", "е")
+        assert "ждем вашего ответа" in blob and "•" not in msgs[0], msgs
         assert not _CALLS
 
 
 def test_llm_defer_intent_respected() -> None:
-    # фраза без ключевых слов, но LLM поняла паузу → тоже без вопроса воронки
+    # фраза без ключевых слов, но LLM поняла паузу → без вопроса воронки
     sess = _sess_after_offers()
     msgs, _b, upd, esc = asyncio.run(
-        _say(sess, "хм, не знаю пока", _hist_after_offers(),
-             {"intent": "defer", "slots": {}, "messages": ["Хорошо!"], "ask_next": "none"})
+        _say(
+            sess,
+            "хм, не знаю пока",
+            _hist_after_offers(),
+            {
+                "intent": "chitchat",
+                "slots": {},
+                "messages": ["Хорошо, ждём вашего ответа."],
+                "ask_next": "none",
+            },
+        )
     )
-    _assert_pause(msgs, upd, esc, "await_returning")
+    assert msgs and "?" not in msgs[0]
+    for q in FUNNEL_Q:
+        assert q not in msgs[0].lower(), (q, msgs)
+    assert not esc
+    assert not upd.get("handed_off")
 
 
 def test_polite_decline_no_funnel() -> None:

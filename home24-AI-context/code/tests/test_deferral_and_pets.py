@@ -138,11 +138,12 @@ def test_пока_думаем_not_calendar_place() -> None:
     out = _craft_early(sess, "Пока думаем", hist)
     assert out is not None
     msgs, _b, state, _e = out
-    blob = " ".join(msgs).lower()
+    blob = " ".join(msgs).lower().replace("ё", "е")
     assert "календар" not in blob
-    assert "свободн" not in blob
+    assert "дягилев" not in blob  # не переотправлять карточки
     assert state.get("district") == "центр"
-    assert "подума" in blob or "связи" in blob
+    assert "ждем вашего ответа" in blob
+    assert "•" not in blob and "район" not in blob
     assert (state.get("context") or {}).get("funnel_paused") is True
     assert (state.get("context") or {}).get("reply_path") == "smart:rule/deferral"
 
@@ -177,8 +178,10 @@ def test_center_animals_keeps_dates() -> None:
 
 
 def test_deferral_line_offers() -> None:
-    assert "на связи" in deferral_line("Подумаем", has_offers=True).lower()
-    assert "подберу варианты" in deferral_line("пока думаем", has_offers=False).lower()
+    for text in ("Подумаем", "пока думаем", "посоветуюсь с мужем"):
+        blob = deferral_line(text, has_offers=True).lower().replace("ё", "е")
+        assert "ждем вашего ответа" in blob, text
+        assert "•" not in blob and "район" not in blob, text
 
 
 if __name__ == "__main__":

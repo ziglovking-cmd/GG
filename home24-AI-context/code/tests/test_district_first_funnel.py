@@ -42,7 +42,7 @@ def test_looking_starts_with_district_list_no_buttons() -> None:
     assert btns is None
 
 
-def test_later_think_does_not_send_districts() -> None:
+def test_later_think_waits_without_districts() -> None:
     from bot.phrases import is_later_think
 
     assert is_later_think("прдумаем")
@@ -54,8 +54,8 @@ def test_later_think_does_not_send_districts() -> None:
     )
     assert esc is False
     assert btns is None
-    blob = "\n".join(msgs).lower()
-    assert msgs and "подума" in blob
+    blob = "\n".join(msgs).lower().replace("ё", "е")
+    assert "ждем вашего ответа" in blob
     assert "•" not in blob and "район" not in blob
     assert (upd.get("context") or {}).get("funnel_paused") is True
 

@@ -2627,11 +2627,20 @@ def _craft_early_ai_safety(
             False,
         )
 
+    # «посоветуюсь с мужем» не должно читаться как гости=2
+    _pause_phrase = bool(
+        re.search(
+            r"(?i)подум|посовет|обсуд|позже\s*напиш|напишу\s*(?:позже|потом)|дам\s+знать|"
+            r"если\s+(?:нужн|понадоб)|сами\s+напиш|пока\s+отлож|не\s+нужн",
+            raw,
+        )
+    )
+
     # отказ / «квартира не нужна» / пауза — до LLM (await_returning «нет»=впервые — ниже)
     if (
         guest_wants_pause(raw)
-        and not parse_guests(raw)
-        and not parse_district(raw)
+        and (not parse_guests(raw) or _pause_phrase)
+        and (not parse_district(raw) or _pause_phrase)
         and dates_hint in (None, "ещё не определились")
         and not (
             step_now == "await_returning"
@@ -2666,8 +2675,8 @@ def _craft_early_ai_safety(
 
     if (
         is_deferral(raw)
-        and not parse_guests(raw)
-        and not parse_district(raw)
+        and (not parse_guests(raw) or _pause_phrase)
+        and (not parse_district(raw) or _pause_phrase)
         and dates_hint in (None, "ещё не определились")
     ):
         offers = (sess.get("context") or {}).get("offers") or []
@@ -2690,8 +2699,8 @@ def _craft_early_ai_safety(
             )
         )
         and dates_hint in (None, "ещё не определились")
-        and not parse_guests(raw)
-        and not parse_district(raw)
+        and (not parse_guests(raw) or _pause_phrase)
+        and (not parse_district(raw) or _pause_phrase)
     ):
         return (
             [LATER_LINE],
@@ -3137,9 +3146,18 @@ def _craft_early_raw(
     from bot.engine import deferral_line, is_deferral
 
     # «пока думаем» — пауза на любом шаге (и после карточек), никогда не район/календарь
-    if is_deferral(raw) and not parse_guests(raw) and not parse_district(raw) and dates_hint in (
-        None,
-        "ещё не определились",
+    # «посоветуюсь с мужем» ≠ гости=2
+    _pause_phrase = bool(
+        re.search(
+            r"(?i)подум|посовет|обсуд|позже\s*напиш|напишу\s*(?:позже|потом)|дам\s+знать",
+            raw,
+        )
+    )
+    if (
+        is_deferral(raw)
+        and (not parse_guests(raw) or _pause_phrase)
+        and (not parse_district(raw) or _pause_phrase)
+        and dates_hint in (None, "ещё не определились")
     ):
         offers = (sess.get("context") or {}).get("offers") or []
         has_offers = bool(offers)
@@ -3163,8 +3181,8 @@ def _craft_early_raw(
             )
         )
         and dates_hint in (None, "ещё не определились")
-        and not parse_guests(raw)
-        and not parse_district(raw)
+        and (not parse_guests(raw) or _pause_phrase)
+        and (not parse_district(raw) or _pause_phrase)
     ):
         return (
             [LATER_LINE],
@@ -3461,8 +3479,8 @@ def _craft_early_raw(
                 elif not str(sess.get("dates") or "").strip() or sess.get("dates") == "ещё не определились":
                     line += " Как появятся даты, напишите, сразу пришлю варианты."
                 return ([line], BUTTONS.get("returning") if need_returning else None, state, False)
-            # Гость ещё думает (скрин 46, 10.11): не допрашиваем про даты, гостей и ночи.
-            # 1-й раз — «не спешите» + предложить пару квартир на примете; дальше — просто ждём.
+            # Гость ещё думает: не допрашиваем и не предлагаем «скинуть на примете» —
+            # коротко ждём; если молчат — не догоняем.
             ctx_now = dict(sess.get("context") or {})
             thinking_before = bool(ctx_now.get("thinking")) or sess.get("dates") == "ещё не определились"
             dates_known = _dates_ready(str(sess.get("dates") or ""))
@@ -3474,17 +3492,17 @@ def _craft_early_raw(
                     sess, step=_ask_step(ask, "await_district") if ask else "await_district", path="smart:rule/guests-later"
                 )
                 return [line], BUTTONS.get(ask) if ask else None, state, False
-            if thinking_before:
-                state = _craft_state(
-                    sess, step="await_dates", path="smart:rule/thinking", ctx_extra={"thinking": True}
-                )
-                state["dates"] = "ещё не определились"
-                return (["Хорошо, как надумаете, пишите) Подберу квартиру."], None, state, False)
+            from bot.phrases import LATER_LINE
+
             state = _craft_state(
-                sess, step="browsing", path="smart:rule/plans-later", ctx_extra={"thinking": True}
-            )  # «давайте» → карточки без дат (engine)
-            state["dates"] = "ещё не определились"
-            return (["Хорошо, не спешите) Могу пока скинуть пару квартир, чтобы были на примете?"], None, state, False)
+                sess,
+                step=str(sess.get("step") or "await_dates"),
+                path="smart:rule/plans-later",
+                ctx_extra={"thinking": True, "funnel_paused": True},
+            )
+            if not dates_known:
+                state["dates"] = "ещё не определились"
+            return ([LATER_LINE], None, state, False)
         shown = plain_dates[:1].upper() + plain_dates[1:]
         if str(sess.get("dates") or "").strip().lower() == plain_dates.strip().lower():
             shown = "Да, всё верно: " + plain_dates  # гость повторил те же даты
@@ -4627,7 +4645,11 @@ async def smart_reply(
                 q = None
     blob = " ".join(msgs).lower()
     ask_l = (ask_next or "").strip().lower()
-    already_next = q_folded or keep_offers_no_resend or pause_turn
+    # явный none от модели — не дожимать воронку и не догонять вопросом
+    if ask_l in ("none", "null"):
+        q = None
+        q_folded = True
+    already_next = q_folded or keep_offers_no_resend or pause_turn or ask_l in ("none", "null")
     # не дублировать тот же вопрос, если lead уже спрашивает даты/гостей/…
     same_ask = bool(
         re.search(

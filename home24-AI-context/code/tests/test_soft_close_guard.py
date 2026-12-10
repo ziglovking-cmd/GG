@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Отказ/пауза никогда не открывают список районов; «мне нужна» ≠ отказ."""
+"""Отказ не открывает воронку; «подумаем» — коротко ждём, без районов."""
 
 from __future__ import annotations
 
@@ -35,9 +35,9 @@ def test_poka_podumaem_defers_not_silent() -> None:
         got = _craft_early_raw(sess, "Пока подумаем", [])
         assert got is not None
         msgs, _b, state, _e = got
-        blob = "\n".join(msgs).lower()
-        assert msgs and ("подума" in blob or "надумаете" in blob or "напишите" in blob)
-        assert "•" not in blob
+        blob = "\n".join(msgs).lower().replace("ё", "е")
+        assert "ждем вашего ответа" in blob
+        assert "•" not in blob and "район" not in blob
         assert (state.get("context") or {}).get("funnel_paused") is True
         assert "deferral" in ((state.get("context") or {}).get("reply_path") or "")
 

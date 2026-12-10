@@ -19,12 +19,39 @@ def test_poka_ne_nuzhno_podumaem_is_deferral() -> None:
         "Пока не нужно,подумаем",
         "Пока не нужно, подумаем",
         "пока не нужно подумаем",
+        "Квартиру пока не надо,подумаем если что напишем",
     ):
         assert is_deferral(t), t
         assert guest_wants_pause(t), t
     # жёсткий отказ без «подумаем» — не пауза-deferral
     assert not is_deferral("квартира не нужна")
     assert is_refusal("квартира не нужна")
+
+
+def test_empty_safe_fallback_prefers_deferral_over_guests() -> None:
+    """Слово «квартир» в отказе не должно давать fallback «сколько вас будет»."""
+    import re
+
+    from bot.engine import deferral_line, guest_wants_pause, is_deferral
+    from bot.phrases import LATER_LINE, district_choice_message
+
+    guest_ask = "Квартиру пока не надо,подумаем если что напишем"
+    safe: list[str] = []
+    if is_deferral(guest_ask) or re.search(
+        r"(?i)подум|посовет|обсуд|позже\s*напиш|напишу\s*позже|"
+        r"если\s+что\s+напиш|сами\s+напиш",
+        guest_ask,
+    ):
+        safe = [deferral_line(guest_ask)]
+    elif guest_wants_pause(guest_ask):
+        safe = [LATER_LINE]
+    elif re.search(r"(?i)каких\s+район", guest_ask):
+        safe = [district_choice_message()]
+    elif re.search(r"(?i)свободн|квартир|вариант", guest_ask):
+        safe = ["Напишите, сколько вас будет — сверю свободные под вас."]
+    blob = "\n".join(safe).lower().replace("ё", "е")
+    assert "ждем вашего ответа" in blob
+    assert "сколько вас" not in blob
 
 
 def test_district_ask_while_paused_sends_list() -> None:

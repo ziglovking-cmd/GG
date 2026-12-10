@@ -358,8 +358,15 @@ _CLOSING_RE = re.compile(
 
 
 def _is_short_ack(sentence: str) -> bool:
-    """«Хорошо, даты потом)» — связка перед вопросом, не пересказ: не вырезать как повтор."""
-    return bool(_SHORT_ACK_RE.match((sentence or "").strip()))
+    """«Хорошо, даты потом)» — связка перед вопросом, не пересказ: не вырезать как повтор.
+
+    Не трогаем паузу «Хорошо, ждём вашего ответа.» — иначе strip опустошает deferral
+    и fallback ошибочно спрашивает гостей из слова «квартир» в отказе.
+    """
+    s = (sentence or "").strip()
+    if re.search(r"(?i)жд[её]м|ваш(?:его)?\s+ответ|на\s+связи|напишите", s):
+        return False
+    return bool(_SHORT_ACK_RE.match(s))
 
 
 def is_closing(text: str) -> bool:

@@ -1372,13 +1372,26 @@ async def run_manager(
         if not safe:
             # повторный запрос квартир/района — не молчим после антидубля
             guest_ask = (text or "").strip()
-            if re.search(
+            from bot.engine import deferral_line, guest_wants_pause, is_deferral
+            from bot.phrases import LATER_LINE, district_choice_message
+
+            # пауза/отказ важнее слова «квартир» в тексте («квартиру пока не надо, подумаем»)
+            if is_deferral(guest_ask) or re.search(
+                r"(?i)подум|посовет|обсуд|позже\s*напиш|напишу\s*позже|"
+                r"если\s+что\s+напиш|сами\s+напиш",
+                guest_ask,
+            ):
+                safe = [deferral_line(guest_ask)]
+            elif guest_wants_pause(guest_ask) or re.search(
+                r"(?i)не\s+нужн|пока\s+не\s+надо|пока\s+без\s+квартир",
+                guest_ask,
+            ):
+                safe = [LATER_LINE]
+            elif re.search(
                 r"(?i)(?:в\s+)?каких\s+район|какие\s+район|список\s+район|"
                 r"где\s+(?:у\s+вас\s+)?(?:есть\s+)?квартир|какие\s+у\s+вас\s+район",
                 guest_ask,
             ):
-                from bot.phrases import district_choice_message
-
                 safe = [district_choice_message()]
             elif re.search(
                 r"(?i)свободн|квартир|вариант|пришлите|покажите|центр|какие\s+есть",
@@ -1390,15 +1403,6 @@ async def run_manager(
                     safe = ["Варианты выше. Напишите номер или название."]
                 else:
                     safe = ["Напишите даты, район и сколько вас — подберу свободные."]
-            elif re.search(
-                r"(?i)подум|посовет|обсуд|позже\s*напиш|напишу\s*позже|не\s+нужн|"
-                r"пока\s+не\s+надо|сами\s+напиш",
-                guest_ask,
-            ):
-                from bot.engine import deferral_line
-                from bot.phrases import LATER_LINE
-
-                safe = [deferral_line(guest_ask) if re.search(r"(?i)подум|посовет|обсуд", guest_ask) else LATER_LINE]
             elif re.search(r"(?i)подумал|(?:за)?бронир|давайте\s+брон|готов", guest_ask):
                 if not str(sess.get("dates") or "").strip():
                     safe = ["Хорошо) Подскажите удобные даты — подберу квартиру?"]

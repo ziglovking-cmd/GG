@@ -4,4 +4,4 @@ __version__ = "9.5.0"
 APP_NAME = "Home24"
 
 # Сборка кода (видна в /script и в logs\bot.log). __version__ выше не трогать: он уходит в Telegram.
-BUILD = "v10.52 · 10.12.2026"
+BUILD = "v10.53 · 10.12.2026"

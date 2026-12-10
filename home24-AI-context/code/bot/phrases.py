@@ -128,7 +128,7 @@ GREETINGS: list[list[str]] = [
     ],
     [
         "{tod}{name_part}! Это Home24, вы останавливались у нас{stay}. "
-        "Теперь при прямой брони начисляем баллы, 500 сразу за регистрацию. Рассказать подробнее?",
+        "Теперь при прямой брони начисляем 500 приветственных баллов. Рассказать поподробнее?",
     ],
     [
         "{tod}{name_part}! Это Home24, вы у нас останавливались{stay}. "
@@ -475,6 +475,25 @@ def pick_greeting_index(*, force_rr: bool = True) -> int:
     n = len(GREETINGS)
     if n <= 1:
         return 0
+    # разовый пин для теста: data/force_greet_idx или OUTREACH_FORCE_GREET_IDX
+    try:
+        import os
+        from pathlib import Path
+
+        raw = (os.getenv("OUTREACH_FORCE_GREET_IDX") or "").strip()
+        force_path = Path("data/force_greet_idx")
+        if not raw and force_path.is_file():
+            raw = force_path.read_text(encoding="utf-8").strip()
+            force_path.unlink(missing_ok=True)
+        if raw != "":
+            idx = int(raw) % n
+            _GREET_RR = idx
+            _GREET_RECENT.append(idx)
+            if len(_GREET_RECENT) > _GREET_RECENT_MAX:
+                _GREET_RECENT = _GREET_RECENT[-_GREET_RECENT_MAX:]
+            return idx
+    except Exception:
+        pass
     if force_rr:
         _GREET_RR = (_GREET_RR + 1) % n
         # если попали в недавние — сдвиг

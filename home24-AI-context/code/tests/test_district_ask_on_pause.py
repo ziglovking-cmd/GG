@@ -28,6 +28,52 @@ def test_poka_ne_nuzhno_podumaem_is_deferral() -> None:
     assert is_refusal("квартира не нужна")
 
 
+def test_funnel_after_pause_accepts_guests() -> None:
+    """После soft-close: даты+район → гости; «2» не «надумаете пишите»."""
+    os.environ["SMART_AI_ONLY"] = "1"
+    try:
+        from bot.smart import _craft_early_raw
+
+        paused = {
+            "step": "done",
+            "name": "Ия",
+            "dates": "",
+            "guests": "",
+            "district": "",
+            "context": {
+                "funnel_paused": True,
+                "outreach": True,
+                "offer": "bonus",
+                "greeted": True,
+                "offer_open": False,
+            },
+        }
+        got = _craft_early_raw(
+            paused,
+            "Пришлите квартиру с 23 по 25 декабря в коммунарке",
+            [],
+        )
+        assert got is not None
+        msgs, _b, state, _e = got
+        assert "сколько вас" in "\n".join(msgs).lower()
+        assert (state.get("context") or {}).get("funnel_paused") is False
+        assert state.get("step") == "await_guests"
+        assert state.get("dates")
+        assert state.get("district")
+
+        got2 = _craft_early_raw(state, "2", [{"role": "bot", "text": msgs[0]}])
+        assert got2 is not None
+        msgs2, _b2, state2, _e2 = got2
+        blob = "\n".join(msgs2).lower()
+        assert "надумаете" not in blob
+        assert (state2.get("context") or {}).get("funnel_paused") is False
+        assert str(state2.get("guests") or "") in ("2", "2 взрослых")
+        # дальше район уже есть — ждём календарь / returning, не soft-close
+        assert "pause-hold" not in ((state2.get("context") or {}).get("reply_path") or "")
+    finally:
+        os.environ.pop("SMART_AI_ONLY", None)
+
+
 def test_deferral_not_chased_with_dates_followup() -> None:
     from bot.reply_guard import collapse_repeat_asks, is_closing
 

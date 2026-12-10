@@ -2791,11 +2791,18 @@ def _craft_early_ai_safety(
         return scripted
 
     # явные слоты / «есть свободные?» — детерминированная воронка, даже в AI-only
-    if paused and not re.search(
-        r"(?i)ищу|нужна\s+квартир|подбер|свободн|заезд|с\s+\d|на\s+\d|"
-        r"подумал|(?:за)?брон|готов|продолж|район|где\s+.{0,24}квартир",
-        raw,
-    ):
+    _slot_resume = bool(
+        (dates_hint and dates_hint != "ещё не определились")
+        or parse_guests(raw)
+        or parse_district(raw)
+        or re.search(
+            r"(?i)ищу|нужна\s+квартир|пришлите|покажите|скиньте|подбер|свободн|"
+            r"заезд|с\s+\d|на\s+\d|подумал|(?:за)?брон|готов|продолж|район|"
+            r"где\s+.{0,24}квартир|коммунарк|кот[её]льник",
+            raw,
+        )
+    )
+    if paused and not _slot_resume:
         return (
             [pick(SOFT_CLOSE_LEAD, dict(sess), "close")],
             None,
@@ -2834,6 +2841,11 @@ def _funnel_slot_reply(
         return None
 
     heard = _overlay_heard(sess, raw)
+    # воронка после soft-close / «подумаем» — снимаем паузу, иначе «2» снова «надумаете»
+    ctx0 = dict(heard.get("context") or {})
+    ctx0["funnel_paused"] = False
+    ctx0.pop("thinking", None)
+    heard["context"] = ctx0
     try:
         pet = _pet_bits(raw)
     except Exception:
@@ -2856,7 +2868,12 @@ def _funnel_slot_reply(
         phrase = normalize_dates_phrase(dates) or dates
         span = stay_span(phrase) if phrase else None
         if not phrase or not span:
-            state = _craft_state(heard, step="await_dates", path="smart:rule/funnel-dates")
+            state = _craft_state(
+                heard,
+                step="await_dates",
+                path="smart:rule/funnel-dates",
+                ctx_extra={"funnel_paused": False},
+            )
             if district:
                 state["district"] = district
             if guests:
@@ -2868,7 +2885,12 @@ def _funnel_slot_reply(
                 False,
             )
         if not guests:
-            state = _craft_state(heard, step="await_guests", path="smart:rule/funnel-guests")
+            state = _craft_state(
+                heard,
+                step="await_guests",
+                path="smart:rule/funnel-guests",
+                ctx_extra={"funnel_paused": False},
+            )
             state["dates"] = phrase
             if district:
                 state["district"] = district
@@ -2879,7 +2901,12 @@ def _funnel_slot_reply(
                 False,
             )
         if not district:
-            state = _craft_state(heard, step="await_district", path="smart:rule/funnel-district")
+            state = _craft_state(
+                heard,
+                step="await_district",
+                path="smart:rule/funnel-district",
+                ctx_extra={"funnel_paused": False},
+            )
             state["dates"] = phrase
             state["guests"] = guests
             return (
@@ -2901,7 +2928,10 @@ def _funnel_slot_reply(
             )
         if not calendar_line:
             state = _craft_state(
-                heard, step="await_returning", path="smart:rule/funnel-empty"
+                heard,
+                step="await_returning",
+                path="smart:rule/funnel-empty",
+                ctx_extra={"funnel_paused": False},
             )
             state["dates"] = phrase
             state["guests"] = guests
@@ -2923,6 +2953,7 @@ def _funnel_slot_reply(
                 "tl_offers": avail_names,
                 "offers": avail_names,
                 "tl_dates": phrase,
+                "funnel_paused": False,
             },
         )
         state["dates"] = phrase
@@ -2931,7 +2962,12 @@ def _funnel_slot_reply(
         return [calendar_line], offer_pick_buttons(avail_names), state, False
 
     if said_district and not dates:
-        state = _craft_state(heard, step="await_dates", path="smart:rule/funnel-district")
+        state = _craft_state(
+            heard,
+            step="await_dates",
+            path="smart:rule/funnel-district",
+            ctx_extra={"funnel_paused": False},
+        )
         state["district"] = district
         if guests:
             state["guests"] = guests
@@ -2942,7 +2978,12 @@ def _funnel_slot_reply(
             False,
         )
     if said_dates and not guests:
-        state = _craft_state(heard, step="await_guests", path="smart:rule/funnel-dates")
+        state = _craft_state(
+            heard,
+            step="await_guests",
+            path="smart:rule/funnel-dates",
+            ctx_extra={"funnel_paused": False},
+        )
         state["dates"] = normalize_dates_phrase(dates) or dates
         if district:
             state["district"] = district
@@ -2953,7 +2994,12 @@ def _funnel_slot_reply(
             False,
         )
     if said_guests and not district:
-        state = _craft_state(heard, step="await_district", path="smart:rule/funnel-guests")
+        state = _craft_state(
+            heard,
+            step="await_district",
+            path="smart:rule/funnel-guests",
+            ctx_extra={"funnel_paused": False},
+        )
         state["guests"] = guests
         if dates:
             state["dates"] = dates

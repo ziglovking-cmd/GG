@@ -2985,7 +2985,7 @@ def _craft_early_raw(
     if waited:
         return waited
 
-    # «Спасибо» / «Супер спасибо» — всегда короткое «Пожалуйста)»
+    # «Спасибо» / «Супер спасибо» — всегда короткое «Не за что)»
     from bot.phrases import is_thanks
 
     if is_thanks(raw):

@@ -133,7 +133,7 @@ def test_thanks_variants_after_close() -> None:
             assert got is not None, text
             msgs, _b, state, _e = got
             blob = "\n".join(msgs).lower()
-            assert "пожалуйста" in blob or "ждать" not in blob or "пожалуйста" in blob, text
+            assert "не за что" in blob, text
             assert "•" not in blob and "район" not in blob, (text, blob)
             assert state.get("step") == "done", text
             assert (state.get("context") or {}).get("reply_path") == "smart:rule/thanks"

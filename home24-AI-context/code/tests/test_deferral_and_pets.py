@@ -107,7 +107,7 @@ def test_super_thanks_after_close_no_district() -> None:
         assert got is not None
         msgs, _b, state, _e = got
         blob = "\n".join(msgs).lower()
-        assert "пожалуйста" in blob
+        assert "не за что" in blob
         assert "район" not in blob and "•" not in blob
         assert (state.get("context") or {}).get("reply_path") == "smart:rule/thanks"
         assert state.get("step") == "done"

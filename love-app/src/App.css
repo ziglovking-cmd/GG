@@ -1,0 +1,317 @@
+.app {
+  position: relative;
+  min-height: 100dvh;
+  color: var(--ink);
+  overflow: clip;
+}
+
+.atmosphere {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 90% 70% at 15% 10%, rgba(255, 190, 180, 0.55), transparent 55%),
+    radial-gradient(ellipse 80% 60% at 90% 20%, rgba(232, 163, 154, 0.35), transparent 50%),
+    radial-gradient(ellipse 70% 50% at 50% 100%, rgba(143, 58, 63, 0.18), transparent 60%),
+    linear-gradient(165deg, #fff8f5 0%, #f7e3dc 42%, #edd0c8 100%);
+}
+
+.atmosphere::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    radial-gradient(circle at 20% 30%, rgba(255, 255, 255, 0.25) 0 1px, transparent 1.5px),
+    radial-gradient(circle at 70% 60%, rgba(255, 255, 255, 0.18) 0 1px, transparent 1.5px);
+  background-size: 120px 120px, 180px 180px;
+  opacity: 0.5;
+  animation: drift 28s linear infinite;
+}
+
+@keyframes drift {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-120px);
+  }
+}
+
+.petals {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.petal {
+  position: absolute;
+  top: -10%;
+  width: 14px;
+  height: 18px;
+  border-radius: 70% 10% 70% 10%;
+  background: linear-gradient(135deg, var(--blush), var(--rose));
+  opacity: 0.55;
+  filter: blur(0.2px);
+  animation: fall linear infinite;
+}
+
+@keyframes fall {
+  0% {
+    transform: translate3d(0, -10vh, 0) rotate(0deg);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translate3d(40px, 110vh, 0) rotate(360deg);
+    opacity: 0.1;
+  }
+}
+
+.content {
+  position: relative;
+  z-index: 2;
+}
+
+.hero {
+  position: relative;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 2rem 1.5rem 4rem;
+  text-align: center;
+}
+
+.hero-inner {
+  max-width: 28rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.25rem;
+}
+
+.brand {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(4.5rem, 18vw, 7.5rem);
+  font-weight: 600;
+  line-height: 0.9;
+  letter-spacing: 0.02em;
+  color: var(--rose-deep);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.hero-line {
+  margin: 0;
+  max-width: 18rem;
+  font-family: var(--font-display);
+  font-size: clamp(1.25rem, 4vw, 1.6rem);
+  font-style: italic;
+  font-weight: 400;
+  line-height: 1.35;
+  color: var(--ink-soft);
+}
+
+.cta {
+  margin-top: 1rem;
+  padding: 0.85rem 1.75rem;
+  border-radius: 999px;
+  background: var(--rose-deep);
+  color: #fff8f5;
+  font-size: 0.95rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  transition: transform 0.25s ease, background 0.25s ease;
+}
+
+.cta:hover,
+.cta:focus-visible {
+  transform: translateY(-2px);
+  background: var(--rose);
+  outline: none;
+}
+
+.scroll-hint {
+  position: absolute;
+  bottom: 1.75rem;
+  left: 50%;
+  translate: -50% 0;
+  font-size: 0.75rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  animation: pulse 2.4s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+
+.section {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 5rem 1.5rem;
+}
+
+.section-inner {
+  width: min(40rem, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.section-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(2.4rem, 8vw, 3.6rem);
+  font-weight: 600;
+  line-height: 1.05;
+  color: var(--rose-deep);
+}
+
+.section-lead {
+  margin: 0;
+  max-width: 28rem;
+  font-size: 1.05rem;
+  line-height: 1.6;
+  color: var(--ink-soft);
+}
+
+.lines {
+  list-style: none;
+  margin: 1rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1.35rem;
+}
+
+.line {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.35rem, 4.5vw, 1.85rem);
+  font-style: italic;
+  line-height: 1.35;
+  color: var(--ink);
+}
+
+.feelings {
+  display: grid;
+  gap: 0.85rem;
+  margin-top: 0.5rem;
+}
+
+.feeling {
+  width: 100%;
+  text-align: left;
+  padding: 1.15rem 1.25rem;
+  border-radius: 1.1rem;
+  border: 1px solid rgba(143, 58, 63, 0.14);
+  background: rgba(255, 248, 245, 0.55);
+  backdrop-filter: blur(8px);
+  transition: background 0.3s ease, border-color 0.3s ease, transform 0.3s ease;
+}
+
+.feeling:hover,
+.feeling:focus-visible {
+  background: rgba(255, 248, 245, 0.9);
+  border-color: rgba(143, 58, 63, 0.28);
+  transform: translateY(-2px);
+  outline: none;
+}
+
+.feeling.open {
+  background: rgba(255, 248, 245, 0.95);
+  border-color: rgba(196, 92, 92, 0.35);
+}
+
+.feeling-label {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  font-weight: 600;
+  color: var(--rose-deep);
+}
+
+.feeling-text {
+  margin: 0.55rem 0 0;
+  font-size: 0.98rem;
+  line-height: 1.55;
+  color: var(--ink-soft);
+}
+
+.finale {
+  text-align: center;
+}
+
+.finale .section-title {
+  font-size: clamp(3rem, 12vw, 5rem);
+}
+
+.finale-note {
+  margin: 0 auto;
+  max-width: 22rem;
+  font-family: var(--font-display);
+  font-size: clamp(1.3rem, 4vw, 1.7rem);
+  font-style: italic;
+  line-height: 1.4;
+  color: var(--ink-soft);
+}
+
+.burst-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.burst-dot {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border-radius: 60% 20% 60% 20%;
+  background: var(--rose);
+  opacity: 0.85;
+}
+
+.touch-heart {
+  position: fixed;
+  z-index: 6;
+  width: 28px;
+  height: 26px;
+  margin-left: -14px;
+  margin-top: -13px;
+  pointer-events: none;
+  background: var(--rose);
+  clip-path: path(
+    "M14 24 C14 24 2 15 2 8.5 C2 4.5 5 2 8.2 2 C11 2 13 3.8 14 6 C15 3.8 17 2 19.8 2 C23 2 26 4.5 26 8.5 C26 15 14 24 14 24 Z"
+  );
+}
+
+@media (max-width: 640px) {
+  .hero {
+    padding-top: 18vh;
+    align-content: start;
+  }
+
+  .section {
+    padding: 4rem 1.25rem;
+    min-height: auto;
+  }
+
+  .feelings {
+    gap: 0.7rem;
+  }
+}

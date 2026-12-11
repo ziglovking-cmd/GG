@@ -1,0 +1,58 @@
+:root {
+  --ink: #2a1a1c;
+  --ink-soft: rgba(42, 26, 28, 0.72);
+  --rose: #c45c5c;
+  --rose-deep: #8f3a3f;
+  --blush: #f3cfc9;
+  --petal: #e8a39a;
+  --mist: #fff6f3;
+  --dawn: #f7e3dc;
+  --glow: rgba(255, 214, 204, 0.55);
+  --font-display: "Cormorant Garamond", Georgia, serif;
+  --font-body: "Manrope", "Segoe UI", sans-serif;
+  color: var(--ink);
+  background: var(--mist);
+  font-family: var(--font-body);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100dvh;
+  overflow-x: hidden;
+  background: var(--mist);
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+
+a {
+  color: inherit;
+}
+
+#root {
+  min-height: 100dvh;
+}
+
+::selection {
+  background: rgba(196, 92, 92, 0.25);
+}

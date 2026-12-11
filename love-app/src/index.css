@@ -1,18 +1,18 @@
 :root {
-  --ink: #2a1a1c;
-  --ink-soft: rgba(42, 26, 28, 0.72);
-  --rose: #c45c5c;
-  --rose-deep: #8f3a3f;
-  --blush: #f3cfc9;
-  --petal: #e8a39a;
-  --mist: #fff6f3;
-  --dawn: #f7e3dc;
-  --glow: rgba(255, 214, 204, 0.55);
-  --font-display: "Cormorant Garamond", Georgia, serif;
-  --font-body: "Manrope", "Segoe UI", sans-serif;
+  --ink: #1c2430;
+  --ink-soft: rgba(28, 36, 48, 0.68);
+  --ink-faint: rgba(28, 36, 48, 0.38);
+  --paper: #e7ebe6;
+  --paper-deep: #d5ddd8;
+  --rose: #a84f5d;
+  --amber: #c4895a;
+  --mist: #8aa0ab;
+  --dusk: #3d4f5c;
+  --font-display: "Spectral", Georgia, "Times New Roman", serif;
+  --font-hand: "Bad Script", "Segoe Script", cursive;
   color: var(--ink);
-  background: var(--mist);
-  font-family: var(--font-body);
+  background: var(--paper);
+  font-family: var(--font-display);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -34,7 +34,8 @@ body {
   min-width: 320px;
   min-height: 100dvh;
   overflow-x: hidden;
-  background: var(--mist);
+  background: var(--paper);
+  cursor: crosshair;
 }
 
 button {
@@ -45,14 +46,10 @@ button {
   cursor: pointer;
 }
 
-a {
-  color: inherit;
-}
-
 #root {
   min-height: 100dvh;
 }
 
 ::selection {
-  background: rgba(196, 92, 92, 0.25);
+  background: rgba(168, 79, 93, 0.22);
 }

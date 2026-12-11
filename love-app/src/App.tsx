@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AnimatePresence,
   motion,
+  useInView,
   useReducedMotion,
   useScroll,
   useSpring,
@@ -9,61 +10,70 @@ import {
 } from "motion/react";
 import "./App.css";
 
-const LOVE_LINES = [
-  "тихо — как дыхание рядом со сном",
-  "смело — как шаг навстречу без карты",
-  "бережно — как свет в ладонях",
+const BRAND = "Люблю";
+
+const VERSES = [
+  "тихо — будто мир задержал дыхание",
+  "смело — без карты, только навстречу",
+  "бережно — как свет, который не жжёт",
   "целиком — без остатка и условий",
 ];
 
-const FEELINGS = [
+const WHISPERS = [
   {
-    label: "в тишине",
-    text: "Когда мир замолкает, остаётся только тепло — простое и настоящее.",
+    mark: "в тишине",
+    text: "Когда всё стихает, остаётся тепло — простое, без объяснений.",
   },
   {
-    label: "в мелочах",
-    text: "В привычных жестах, в утреннем свете, в желании быть рядом.",
+    mark: "в мелочах",
+    text: "В привычном жесте. В утреннем свете. В желании быть рядом.",
   },
   {
-    label: "в ожидании",
-    text: "В том, как сердце узнаёт шаги ещё до того, как дверь откроется.",
+    mark: "в ожидании",
+    text: "Сердце узнаёт шаги раньше, чем откроется дверь.",
   },
   {
-    label: "в свободе",
-    text: "Любить — не держать. Любить — давать пространство и всё равно выбирать.",
+    mark: "в свободе",
+    text: "Любить — не держать. Давать пространство — и всё равно выбирать.",
   },
 ];
 
-type Burst = { id: number; x: number; y: number };
+const WARMTH_WORDS = [
+  "ещё чуть-чуть…",
+  "вот так — ближе",
+  "чувствую",
+  "это и есть любовь",
+];
 
-function Petals({ reduced }: { reduced: boolean | null }) {
-  const petals = useMemo(
+type Blot = { id: number; x: number; y: number; size: number; rotate: number };
+
+function Dust({ reduced }: { reduced: boolean | null }) {
+  const motes = useMemo(
     () =>
-      Array.from({ length: reduced ? 0 : 12 }, (_, i) => ({
+      Array.from({ length: reduced ? 0 : 16 }, (_, i) => ({
         id: i,
-        left: `${6 + ((i * 17) % 88)}%`,
-        delay: `${(i % 7) * 0.7}s`,
-        duration: `${10 + (i % 5) * 2.2}s`,
-        size: 10 + (i % 4) * 3,
-        opacity: 0.35 + (i % 5) * 0.08,
+        left: `${4 + ((i * 19) % 92)}%`,
+        delay: `${(i % 9) * 0.85}s`,
+        duration: `${11 + (i % 6) * 2.4}s`,
+        size: 1.5 + (i % 4) * 0.7,
+        opacity: 0.2 + (i % 5) * 0.08,
       })),
     [reduced],
   );
 
   return (
-    <div className="petals" aria-hidden="true">
-      {petals.map((p) => (
+    <div className="dust" aria-hidden="true">
+      {motes.map((m) => (
         <span
-          key={p.id}
-          className="petal"
+          key={m.id}
+          className="mote"
           style={{
-            left: p.left,
-            animationDelay: p.delay,
-            animationDuration: p.duration,
-            width: p.size,
-            height: p.size * 1.25,
-            opacity: p.opacity,
+            left: m.left,
+            animationDelay: m.delay,
+            animationDuration: m.duration,
+            width: m.size,
+            height: m.size,
+            opacity: m.opacity,
           }}
         />
       ))}
@@ -71,47 +81,192 @@ function Petals({ reduced }: { reduced: boolean | null }) {
   );
 }
 
-function RevealLine({
-  children,
-  delay = 0,
-}: {
-  children: string;
-  delay?: number;
-}) {
+function BrandLetters({ reduced }: { reduced: boolean | null }) {
+  return (
+    <h1 className="brand" aria-label={BRAND}>
+      {BRAND.split("").map((letter, index) => (
+        <motion.span
+          key={`${letter}-${index}`}
+          className="letter"
+          initial={reduced ? false : { opacity: 0, y: 40, filter: "blur(10px)" }}
+          animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+          transition={{
+            duration: 0.95,
+            delay: 0.15 + index * 0.1,
+            ease: [0.22, 1, 0.36, 1],
+          }}
+        >
+          {letter}
+        </motion.span>
+      ))}
+    </h1>
+  );
+}
+
+function VerseLine({ text, delay }: { text: string; delay: number }) {
+  const ref = useRef<HTMLLIElement>(null);
+  const inView = useInView(ref, { once: true, amount: 0.45, margin: "0px 0px -8% 0px" });
+
   return (
     <motion.li
-      className="line"
-      initial={{ opacity: 0, y: 28 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 0.6 }}
-      transition={{ duration: 0.7, delay, ease: [0.22, 1, 0.36, 1] }}
+      ref={ref}
+      className={`verse-line${inView ? " visible" : ""}`}
+      initial={{ opacity: 0, y: 36 }}
+      animate={inView ? { opacity: 1, y: 0 } : undefined}
+      transition={{ duration: 0.9, delay, ease: [0.22, 1, 0.36, 1] }}
     >
-      {children}
+      {text}
     </motion.li>
+  );
+}
+
+function WarmthHold({ reduced }: { reduced: boolean | null }) {
+  const [holding, setHolding] = useState(false);
+  const [heat, setHeat] = useState(0);
+  const frame = useRef<number | null>(null);
+  const last = useRef<number>(0);
+
+  useEffect(() => {
+    if (reduced) {
+      setHeat(1);
+      return;
+    }
+
+    const tick = (now: number) => {
+      if (!last.current) last.current = now;
+      const delta = (now - last.current) / 1000;
+      last.current = now;
+
+      setHeat((prev) => {
+        const next = holding
+          ? Math.min(1, prev + delta * 0.42)
+          : Math.max(0, prev - delta * 0.28);
+        return next;
+      });
+
+      frame.current = requestAnimationFrame(tick);
+    };
+
+    frame.current = requestAnimationFrame(tick);
+    return () => {
+      if (frame.current) cancelAnimationFrame(frame.current);
+      last.current = 0;
+    };
+  }, [holding, reduced]);
+
+  const wordIndex = Math.min(
+    WARMTH_WORDS.length - 1,
+    Math.floor(heat * (WARMTH_WORDS.length - 0.01)),
+  );
+
+  const scale = 1 + heat * 0.55;
+  const glow = 18 + heat * 42;
+
+  return (
+    <div className="warmth">
+      <p className="kicker">подержи</p>
+      <motion.div
+        className="warmth-stage"
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          setHolding(true);
+        }}
+        onPointerUp={() => setHolding(false)}
+        onPointerCancel={() => setHolding(false)}
+        onPointerLeave={() => setHolding(false)}
+        role="button"
+        tabIndex={0}
+        aria-label="Удерживай, чтобы почувствовать тепло"
+        onKeyDown={(e) => {
+          if (e.key === " " || e.key === "Enter") setHolding(true);
+        }}
+        onKeyUp={() => setHolding(false)}
+      >
+        <div
+          className="warmth-ring outer"
+          style={{
+            transform: `scale(${1 + heat * 0.12})`,
+            opacity: 0.35 + heat * 0.5,
+          }}
+        />
+        <div
+          className="warmth-ring"
+          style={{
+            transform: `scale(${1 + heat * 0.22})`,
+            borderColor: `rgba(168, 79, 93, ${0.2 + heat * 0.55})`,
+          }}
+        />
+        <div
+          className="warmth-core"
+          style={{
+            transform: `scale(${scale}) rotate(${heat * 8}deg)`,
+            boxShadow: `0 0 ${glow}px ${glow / 2}px rgba(168, 79, 93, ${0.15 + heat * 0.35})`,
+          }}
+        />
+      </motion.div>
+      <p className="warmth-hint">
+        {heat < 0.05 ? "нажми и не отпускай" : "не отпускай"}
+      </p>
+      <AnimatePresence mode="wait">
+        <motion.p
+          key={wordIndex}
+          className="warmth-words"
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: heat > 0.08 ? 1 : 0, y: 0 }}
+          exit={{ opacity: 0, y: -8 }}
+          transition={{ duration: 0.35 }}
+        >
+          {WARMTH_WORDS[wordIndex]}
+        </motion.p>
+      </AnimatePresence>
+    </div>
+  );
+}
+
+function DrawnHeart({ active }: { active: boolean }) {
+  return (
+    <svg
+      className={`heart-draw${active ? " drawn" : ""}`}
+      viewBox="0 0 64 58"
+      aria-hidden="true"
+    >
+      <path d="M32 52C32 52 6 34.5 6 19.2C6 10.8 12.2 5 20 5C25.4 5 29.4 8 32 12.2C34.6 8 38.6 5 44 5C51.8 5 58 10.8 58 19.2C58 34.5 32 52 32 52Z" />
+    </svg>
   );
 }
 
 export default function App() {
   const reduced = useReducedMotion();
-  const [openFeeling, setOpenFeeling] = useState<number | null>(0);
-  const [bursts, setBursts] = useState<Burst[]>([]);
+  const [blots, setBlots] = useState<Blot[]>([]);
+  const finaleRef = useRef<HTMLElement>(null);
+  const finaleInView = useInView(finaleRef, { once: true, amount: 0.45 });
   const { scrollYProgress } = useScroll();
-  const smooth = useSpring(scrollYProgress, { stiffness: 80, damping: 24 });
-  const brandY = useTransform(smooth, [0, 0.2], [0, -40]);
-  const brandOpacity = useTransform(smooth, [0, 0.18], [1, 0.35]);
+  const smooth = useSpring(scrollYProgress, { stiffness: 70, damping: 22 });
+  const progressScale = useTransform(smooth, [0, 1], [0, 1]);
+  const heroShift = useTransform(smooth, [0, 0.2], [0, -50]);
+  const heroFade = useTransform(smooth, [0, 0.18], [1, 0.2]);
 
   useEffect(() => {
     if (reduced) return;
 
     const onPointer = (event: PointerEvent) => {
       const target = event.target as HTMLElement | null;
-      if (target?.closest("button, a")) return;
+      if (target?.closest("button, a, .warmth-stage")) return;
 
       const id = Date.now() + Math.random();
-      setBursts((prev) => [...prev.slice(-8), { id, x: event.clientX, y: event.clientY }]);
+      setBlots((prev) => [
+        ...prev.slice(-10),
+        {
+          id,
+          x: event.clientX,
+          y: event.clientY,
+          size: 110 + Math.random() * 140,
+          rotate: Math.random() * 60 - 30,
+        },
+      ]);
       window.setTimeout(() => {
-        setBursts((prev) => prev.filter((b) => b.id !== id));
-      }, 900);
+        setBlots((prev) => prev.filter((b) => b.id !== id));
+      }, 1600);
     };
 
     window.addEventListener("pointerdown", onPointer);
@@ -124,170 +279,186 @@ export default function App() {
 
   return (
     <div className="app">
-      <div className="atmosphere" aria-hidden="true" />
-      <Petals reduced={reduced} />
+      <div className="sky" aria-hidden="true">
+        <div className="sky-glow" />
+        <div className="sky-glow soft" />
+      </div>
+      <div className="grain" aria-hidden="true" />
+      <Dust reduced={reduced} />
 
-      <div className="burst-layer" aria-hidden="true">
+      <motion.div
+        className="ink-progress"
+        style={{ scaleX: progressScale }}
+        aria-hidden="true"
+      />
+
+      <div className="ripple-layer" aria-hidden="true">
         <AnimatePresence>
-          {bursts.map((burst) => (
+          {blots.map((blot) => (
             <motion.span
-              key={burst.id}
-              className="touch-heart"
-              style={{ left: burst.x, top: burst.y }}
-              initial={{ scale: 0.4, opacity: 0.9, y: 0 }}
-              animate={{ scale: 1.15, opacity: 0, y: -48 }}
+              key={blot.id}
+              className="ink-blot"
+              style={{
+                left: blot.x,
+                top: blot.y,
+                rotate: blot.rotate,
+              }}
+              initial={{ scale: 0.25, opacity: 0.9 }}
+              animate={{ scale: blot.size / 16, opacity: 0 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.85, ease: "easeOut" }}
+              transition={{ duration: 1.45, ease: "easeOut" }}
             />
           ))}
         </AnimatePresence>
       </div>
 
       <main className="content">
-        <section className="hero" aria-label="Начало">
+        <section className="chapter hero" aria-label="Начало">
+          <div className="hero-veil" aria-hidden="true" />
+          <div className="hero-light" aria-hidden="true" />
           <motion.div
-            className="hero-inner"
-            style={reduced ? undefined : { y: brandY, opacity: brandOpacity }}
+            className="hero-copy"
+            style={reduced ? undefined : { y: heroShift, opacity: heroFade }}
           >
-            <motion.h1
-              className="brand"
-              initial={reduced ? false : { opacity: 0, y: 36, filter: "blur(8px)" }}
-              animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-              transition={{ duration: 1.1, ease: [0.22, 1, 0.36, 1] }}
-            >
-              Люблю
-            </motion.h1>
+            <BrandLetters reduced={reduced} />
             <motion.p
-              className="hero-line"
-              initial={reduced ? false : { opacity: 0, y: 18 }}
+              className="hand-aside"
+              initial={reduced ? false : { opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.9, delay: 0.25, ease: [0.22, 1, 0.36, 1] }}
+              transition={{ duration: 1, delay: 0.85 }}
             >
-              о том, как люблю — без имён, только чувство
+              без имён — только то, как люблю
             </motion.p>
             <motion.button
-              className="cta"
+              className="enter"
               type="button"
-              onClick={() => scrollTo("how")}
-              initial={reduced ? false : { opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.8, delay: 0.45 }}
-              whileTap={{ scale: 0.97 }}
+              onClick={() => scrollTo("verse")}
+              initial={reduced ? false : { opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.8, delay: 1.2 }}
             >
-              открой
+              читай дальше
             </motion.button>
           </motion.div>
-          <p className="scroll-hint">листни</p>
+          <div className="breath" aria-hidden="true" />
         </section>
 
-        <section className="section" id="how" aria-labelledby="how-title">
-          <div className="section-inner">
-            <motion.h2
-              id="how-title"
-              className="section-title"
-              initial={{ opacity: 0, y: 24 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.7 }}
-              transition={{ duration: 0.7 }}
-            >
-              Так
-            </motion.h2>
+        <section className="chapter" id="verse" aria-labelledby="verse-title">
+          <div className="chapter-inner">
             <motion.p
-              className="section-lead"
-              initial={{ opacity: 0, y: 16 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.7 }}
-              transition={{ duration: 0.7, delay: 0.1 }}
+              className="kicker"
+              initial={{ opacity: 0 }}
+              whileInView={{ opacity: 1 }}
+              viewport={{ once: true }}
             >
-              Любовь живёт в том, как она звучит — не громко, но верно.
+              так
             </motion.p>
-            <ul className="lines">
-              {LOVE_LINES.map((line, index) => (
-                <RevealLine key={line} delay={index * 0.12}>
-                  {line}
-                </RevealLine>
+            <motion.h2
+              id="verse-title"
+              className="sr-only"
+              style={{
+                position: "absolute",
+                width: 1,
+                height: 1,
+                overflow: "hidden",
+                clip: "rect(0 0 0 0)",
+              }}
+            >
+              Так люблю
+            </motion.h2>
+            <ul className="verse">
+              {VERSES.map((line, index) => (
+                <VerseLine key={line} text={line} delay={index * 0.1} />
               ))}
             </ul>
           </div>
         </section>
 
-        <section className="section" id="feelings" aria-labelledby="feelings-title">
-          <div className="section-inner">
-            <motion.h2
-              id="feelings-title"
-              className="section-title"
-              initial={{ opacity: 0, y: 24 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.7 }}
-              transition={{ duration: 0.7 }}
-            >
-              Где
-            </motion.h2>
+        <section className="chapter" id="warmth" aria-label="Тепло">
+          <div className="chapter-inner">
+            <WarmthHold reduced={reduced} />
+          </div>
+        </section>
+
+        <section className="chapter" id="whispers" aria-labelledby="whispers-title">
+          <div className="chapter-inner">
             <motion.p
-              className="section-lead"
-              initial={{ opacity: 0, y: 16 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.7 }}
-              transition={{ duration: 0.7, delay: 0.08 }}
+              className="kicker"
+              initial={{ opacity: 0 }}
+              whileInView={{ opacity: 1 }}
+              viewport={{ once: true }}
             >
-              Нажми — и почувствуй, где любовь становится заметной.
+              где живёт
             </motion.p>
-            <div className="feelings">
-              {FEELINGS.map((feeling, index) => {
-                const open = openFeeling === index;
-                return (
-                  <motion.button
-                    key={feeling.label}
-                    type="button"
-                    className={`feeling${open ? " open" : ""}`}
-                    onClick={() => setOpenFeeling(open ? null : index)}
-                    initial={{ opacity: 0, y: 20 }}
-                    whileInView={{ opacity: 1, y: 0 }}
-                    viewport={{ once: true, amount: 0.4 }}
-                    transition={{ duration: 0.55, delay: index * 0.08 }}
-                    aria-expanded={open}
-                  >
-                    <span className="feeling-label">{feeling.label}</span>
-                    <AnimatePresence initial={false}>
-                      {open && (
-                        <motion.p
-                          className="feeling-text"
-                          initial={{ opacity: 0, height: 0 }}
-                          animate={{ opacity: 1, height: "auto" }}
-                          exit={{ opacity: 0, height: 0 }}
-                          transition={{ duration: 0.35 }}
-                        >
-                          {feeling.text}
-                        </motion.p>
-                      )}
-                    </AnimatePresence>
-                  </motion.button>
-                );
-              })}
+            <h2
+              id="whispers-title"
+              style={{
+                position: "absolute",
+                width: 1,
+                height: 1,
+                overflow: "hidden",
+                clip: "rect(0 0 0 0)",
+              }}
+            >
+              Где живёт любовь
+            </h2>
+            <div className="whispers">
+              {WHISPERS.map((item, index) => (
+                <motion.article
+                  key={item.mark}
+                  className="whisper"
+                  initial={{ opacity: 0, y: 36, filter: "blur(4px)" }}
+                  whileInView={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+                  viewport={{ once: true, amount: 0.55 }}
+                  transition={{
+                    duration: 0.9,
+                    delay: index * 0.06,
+                    ease: [0.22, 1, 0.36, 1],
+                  }}
+                >
+                  <span className="whisper-mark">{item.mark}</span>
+                  <p>{item.text}</p>
+                </motion.article>
+              ))}
             </div>
           </div>
         </section>
 
-        <section className="section finale" id="end" aria-labelledby="end-title">
-          <div className="section-inner">
+        <section
+          className="chapter finale"
+          id="end"
+          ref={finaleRef}
+          aria-labelledby="end-title"
+        >
+          <div className="finale-inner">
+            <DrawnHeart active={finaleInView && !reduced} />
             <motion.h2
               id="end-title"
-              className="section-title"
-              initial={{ opacity: 0, scale: 0.92 }}
-              whileInView={{ opacity: 1, scale: 1 }}
+              className="finale-title"
+              initial={{ opacity: 0, y: 24 }}
+              whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, amount: 0.6 }}
-              transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
+              transition={{ duration: 1, delay: 0.35, ease: [0.22, 1, 0.36, 1] }}
             >
               Всегда
             </motion.h2>
             <motion.p
               className="finale-note"
-              initial={{ opacity: 0, y: 18 }}
+              initial={{ opacity: 0, y: 16 }}
               whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.6 }}
-              transition={{ duration: 0.8, delay: 0.15 }}
+              viewport={{ once: true }}
+              transition={{ duration: 0.9, delay: 0.55 }}
             >
-              не словами, а присутствием — и этого достаточно
+              не словами — присутствием
+            </motion.p>
+            <motion.p
+              className="finale-soft"
+              initial={{ opacity: 0 }}
+              whileInView={{ opacity: 1 }}
+              viewport={{ once: true }}
+              transition={{ duration: 1, delay: 0.85 }}
+            >
+              и этого достаточно
             </motion.p>
           </div>
         </section>
